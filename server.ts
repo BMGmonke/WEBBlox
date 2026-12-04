@@ -184,7 +184,7 @@ const server = createServer(async (req, res) => {
       }, null, 2));
       response = Response.json({ ok: true, id });
     } else if (/^\/api\/rbxl\/[a-f0-9]{32}\/\d+$/.test(url.pathname) && req.method === "PUT") {
-      const [, , id, partText] = url.pathname.split("/");
+      const [, , , id, partText] = url.pathname.split("/");
       const part = Number(partText);
       const dir = resolve(ROOT, "webblox", "place-parts", id);
       const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
