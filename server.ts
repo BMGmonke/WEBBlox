@@ -268,6 +268,25 @@ const server = createServer(async (req, res) => {
         await rm(sourcePath, { force: true });
         response = new Response(sceneJson, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
       }
+    } else if (url.pathname.startsWith("/runtime/luau/") && req.method === "GET") {
+      const relative = decodeURIComponent(url.pathname.slice("/runtime/luau/".length));
+      if (!relative || relative.split("/").some(part => !part || part === "." || part === "..") ||
+          !/^[A-Za-z0-9_.-]+$/.test(relative.replace(/\\/g, "/"))) {
+        response = new Response("Not found", { status: 404 });
+      } else {
+        const root = resolve(ROOT, "node_modules", "@luau-rs", "luau", "dist");
+        const path = resolve(root, relative);
+        if (!path.startsWith(root + "/")) response = new Response("Not found", { status: 404 });
+        else {
+          try {
+            const info = await stat(path);
+            if (!info.isFile()) throw new Error("not a file");
+            const type = path.endsWith(".wasm") ? "application/wasm" :
+              path.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/octet-stream";
+            response = new Response(Bun.file(path), { headers: { "content-type": type, "cache-control": "public, max-age=3600" } });
+          } catch { response = new Response("Luau runtime file not found. Run bun install first.", { status: 404 }); }
+        }
+      }
     } else if (url.pathname === "/place-player") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "place-player.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/") {
