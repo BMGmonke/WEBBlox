@@ -24,6 +24,33 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(crossOrigin(request, event.clientId));
 });
 
+
+async function cacheAvatarAsset(requestUrl, response) {
+  if (response.status !== 200) return;
+  const url = new URL(requestUrl);
+  const host = url.hostname.toLowerCase();
+  const relevantHost = host === "avatar.roblox.com" ||
+    host === "thumbnails.roblox.com" ||
+    host === "assetdelivery.roblox.com" ||
+    host.endsWith(".rbxcdn.com");
+  if (!relevantHost) return;
+  const type = (response.headers.get("content-type") || "application/octet-stream").split(";")[0].trim();
+  if (!/^(image\/|audio\/|application\/json$|application\/octet-stream$)/i.test(type)) return;
+  const bytes = await response.clone().arrayBuffer();
+  if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024) return;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestUrl));
+  const key = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  try {
+    await fetch(new URL(`api/offline-assets/${key}`, SCOPE), {
+      method: "PUT",
+      headers: { "content-type": type, "x-asset-url": requestUrl },
+      body: bytes
+    });
+  } catch (error) {
+    console.warn("[blox] couldn't save cached avatar asset:", error);
+  }
+}
+
 async function crossOrigin(request, clientId) {
   // The browser client sometimes constructs an absolute Roblox CDN URL even
   // though this exact version is already installed under /blox/engine.
@@ -48,6 +75,9 @@ async function crossOrigin(request, clientId) {
       headers: [...request.headers],
       body,
     });
+    if (request.method === "GET" && result.status === 200) {
+      await cacheAvatarAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }));
+    }
     return reply(result.status, result.statusText, result.headers, result.body);
   } catch (error) {
     return reply(502, "Bad Gateway", [["content-type", "application/json"]], JSON.stringify({ error: String(error?.message || error) }));
