@@ -9,7 +9,7 @@ import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
-const engineDir = resolve(import.meta.dir, "vendor", "webblox", "engine");
+const engineDir = resolve(import.meta.dir, "webblox", "engine");
 
 // Fetch the engine on the server only when it is absent or incomplete.
 // The fetcher resumes valid files, then the browser is served the local cache.
