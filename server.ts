@@ -1,5 +1,7 @@
 // Standalone WEBBlox: localhost importer + offline engine host.
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
@@ -9,6 +11,8 @@ import { restoreParts } from "./scripts/webclient-bundle.mjs";
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
 const engineDir = resolve(import.meta.dir, "webblox", "engine");
+const assetDir = resolve(import.meta.dir, "webblox", "game-assets");
+const assetIndex = resolve(assetDir, "index.jsonl");
 
 // A GitHub checkout contains only the three safe-sized parts. Rebuild the
 // original engine files before the local player server starts.
@@ -57,7 +61,28 @@ const handleBlox = createBloxHandler({
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   let response: Response;
-  if (url.pathname === "/") {
+  if (url.pathname === "/api/capture-asset" && req.method === "POST") {
+    const source = req.headers["x-webblox-asset-url"];
+    const contentType = req.headers["x-webblox-asset-type"] || "application/octet-stream";
+    let assetUrl: URL;
+    try { assetUrl = new URL(String(source || "")); } catch { assetUrl = new URL("https://invalid.invalid/"); }
+    if (!/^https?:$/.test(assetUrl.protocol) || !/(^|\\.)rbxcdn\\.com$/i.test(assetUrl.hostname) || assetUrl.username || assetUrl.password) {
+      response = Response.json({ error: "Unsupported asset source" }, { status: 400 });
+    } else {
+      const body = Buffer.from(await new Request("http://local", { method: "POST", body: Readable.toWeb(req) }).arrayBuffer());
+      if (!body.length || body.length > 90 * 1024 * 1024) {
+        response = Response.json({ error: "Asset is empty or exceeds 90 MiB" }, { status: 413 });
+      } else {
+        await mkdir(assetDir, { recursive: true });
+        const digest = createHash("sha256").update(body).digest("hex");
+        const file = `${digest}.bin`;
+        try { await writeFile(resolve(assetDir, file), body, { flag: "wx" }); }
+        catch (error: any) { if (error.code !== "EEXIST") throw error; }
+        await appendFile(assetIndex, JSON.stringify({ url: `${assetUrl.origin}${assetUrl.pathname}`, file, size: body.length, contentType: String(contentType).slice(0, 160) }) + "\n");
+        response = Response.json({ saved: true, file, size: body.length });
+      }
+    }
+  } else if (url.pathname === "/") {
     response = new Response(Bun.file(resolve(import.meta.dir, "webblox", "import.html")), {
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
