@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { resolve, join } from "node:path";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, rename, stat, copyFile } from "node:fs/promises";
+import { mkdir, readFile, rm, rename, stat, copyFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
@@ -156,6 +156,49 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    } else if (url.pathname === "/api/offline-captures" && req.method === "GET") {
+      const root = resolve(ROOT, "webblox", "offline-captures", "94794449272305");
+      const captures: any[] = [];
+      try {
+        for (const captureId of await readdir(root)) {
+          if (!/^[a-f0-9]{32}$/.test(captureId)) continue;
+          const dir = join(root, captureId);
+          let info: any = {};
+          try { info = JSON.parse(await readFile(join(dir, "capture.json"), "utf8")); } catch {}
+          const assetDir = join(dir, "assets");
+          const assets: any[] = [];
+          try {
+            for (const filename of await readdir(assetDir)) {
+              const match = /^([a-f0-9]{64})\.json$/.exec(filename);
+              if (!match) continue;
+              try {
+                const meta = JSON.parse(await readFile(join(assetDir, filename), "utf8"));
+                assets.push({
+                  key: match[1], contentType: meta.contentType || "application/octet-stream",
+                  bytes: meta.bytes || 0,
+                  url: `/api/offline-captures/94794449272305/${captureId}/${match[1]}`
+                });
+              } catch {}
+            }
+          } catch {}
+          captures.push({
+            placeId: "94794449272305", captureId,
+            startedAt: info.startedAt || (await stat(dir)).mtime.toISOString(),
+            assetCount: assets.length, assets
+          });
+        }
+      } catch {}
+      captures.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+      response = Response.json(captures);
+    } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}\/[a-f0-9]{64}$/.test(url.pathname) && req.method === "GET") {
+      const [, , , placeId, captureId, key] = url.pathname.split("/");
+      const path = resolve(ROOT, "webblox", "offline-captures", placeId, captureId, "assets", key + ".bin");
+      try {
+        const info = await stat(path);
+        response = new Response(Bun.file(path), {
+          headers: { "content-type": "application/octet-stream", "content-length": String(info.size), "content-disposition": `attachment; filename="${key}.bin"` }
+        });
+      } catch { response = new Response("Captured file not found", { status: 404 }); }
     } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}$/.test(url.pathname) && req.method === "POST") {
       const [, , , placeId, captureId] = url.pathname.split("/");
       const dir = resolve(ROOT, "webblox", "offline-captures", placeId, captureId);
