@@ -1,0 +1,17 @@
+{
+  "format": "webblox-webclient-tar-gzip-v1",
+  "parts": [
+    "part-001.bin",
+    "part-002.bin",
+    "part-003.bin"
+  ],
+  "sizes": [
+    34783718,
+    34783718,
+    34783717
+  ],
+  "archiveSize": 104351153,
+  "archiveSha256": "f9f278f85d464e1e95fb05c595f7574a59a48d3f60afbcf1103e7f5fc365709c",
+  "maxPartBytes": 99614720,
+  "createdAt": "2026-12-04T04:11:32.712Z"
+}
