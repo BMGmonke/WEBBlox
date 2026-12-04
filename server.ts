@@ -66,7 +66,7 @@ const server = createServer(async (req, res) => {
     const contentType = req.headers["x-webblox-asset-type"] || "application/octet-stream";
     let assetUrl: URL;
     try { assetUrl = new URL(String(source || "")); } catch { assetUrl = new URL("https://invalid.invalid/"); }
-    if (!/^https?:$/.test(assetUrl.protocol) || !/(^|\\.)rbxcdn\\.com$/i.test(assetUrl.hostname) || assetUrl.username || assetUrl.password) {
+    if (!/^https?:$/.test(assetUrl.protocol) || !/(^|\.)rbxcdn\.com$/i.test(assetUrl.hostname) || assetUrl.username || assetUrl.password) {
       response = Response.json({ error: "Unsupported asset source" }, { status: 400 });
     } else {
       const body = Buffer.from(await new Response(Readable.toWeb(req) as ReadableStream).arrayBuffer());
