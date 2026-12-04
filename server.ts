@@ -156,6 +156,37 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}$/.test(url.pathname) && req.method === "POST") {
+      const [, , placeId, captureId] = url.pathname.split("/");
+      const dir = resolve(ROOT, "webblox", "offline-captures", placeId, captureId);
+      await mkdir(join(dir, "assets"), { recursive: true });
+      await Bun.write(join(dir, "README.txt"),
+        "WEBBlox asset capture\\nPlace ID: " + placeId + "\\n" +
+        "Observed asset responses only. This is NOT an .rbxl place file or playable offline map.\\n");
+      await Bun.write(join(dir, "capture.json"), JSON.stringify({
+        placeId, captureId, startedAt: new Date().toISOString(),
+        note: "Observed asset responses only; no place hierarchy or server runtime."
+      }, null, 2));
+      response = Response.json({ ok: true, placeId, captureId });
+    } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}\/[a-f0-9]{64}$/.test(url.pathname) && req.method === "PUT") {
+      const [, , placeId, captureId, key] = url.pathname.split("/");
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 15 * 1024 * 1024) throw new Error("Offline asset exceeds 15 MiB.");
+        chunks.push(Buffer.from(chunk));
+      }
+      if (!size) throw new Error("Empty offline asset.");
+      const dir = resolve(ROOT, "webblox", "offline-captures", placeId, captureId, "assets");
+      await mkdir(dir, { recursive: true });
+      await Bun.write(join(dir, key + ".bin"), Buffer.concat(chunks));
+      await Bun.write(join(dir, key + ".json"), JSON.stringify({
+        url: String(req.headers["x-asset-url"] || "").slice(0, 4096),
+        contentType: String(req.headers["content-type"] || "application/octet-stream").slice(0, 128),
+        bytes: size, capturedAt: new Date().toISOString()
+      }));
+      response = Response.json({ ok: true, key, bytes: size });
     } else if (/^\/api\/offline-assets\/[a-f0-9]{64}$/.test(url.pathname) && req.method === "PUT") {
       const key = url.pathname.split("/").pop()!;
       const chunks: Buffer[] = [];
