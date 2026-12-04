@@ -355,54 +355,44 @@ function askForSession(expired) {
     const shade = document.createElement("div");
     shade.className = "session";
     shade.innerHTML = `
-      <form novalidate aria-labelledby="session-title">
+      <section aria-labelledby="session-title">
         <h1 id="session-title"></h1>
-        <p>If this site has a proxy browser, sign in to roblox.com there (choose the email one-time code), then press Sign in here.</p>
-        <p>Or paste the value of your <code>.ROBLOSECURITY</code> cookie. It stays in this browser and is sent only to Roblox, encrypted end to end.</p>
-        <input name="cookie" type="password" autocomplete="off" spellcheck="false" aria-label=".ROBLOSECURITY (optional)" aria-describedby="session-error">
-        <p class="error" id="session-error" role="alert"></p>
+        <p>Sign in using Roblox's official website. WEBBlox never asks for your Roblox password or session cookie.</p>
+        <p>Because this page runs on localhost, a sign-in in another tab cannot automatically be shared with it. A supported proxy-browser sign-in can be detected here.</p>
+        <p class="error" role="status" aria-live="polite"></p>
         <div class="actions">
           <button type="button" class="secondary">Back</button>
-          <button type="submit">Sign in</button>
+          <button type="button" class="open-login">Open Roblox login</button>
+          <button type="button" class="retry">Retry</button>
         </div>
-      </form>`;
-    const form = shade.querySelector("form");
-    const input = form.querySelector("input");
-    const error = form.querySelector(".error");
-    const [back, submit] = form.querySelectorAll("button");
-    form.querySelector("h1").textContent = expired ? "Your Roblox session expired" : "Sign in to Roblox";
-    const fail = (text) => {
-      error.textContent = text;
-      input.setAttribute("aria-invalid", "true");
-      input.focus();
-    };
-    input.addEventListener("input", () => {
-      error.textContent = "";
-      input.removeAttribute("aria-invalid");
-    });
+      </section>`;
+    const panel = shade.querySelector("section");
+    const error = panel.querySelector(".error");
+    const [back, open, retry] = panel.querySelectorAll("button");
+    panel.querySelector("h1").textContent = expired ? "Your Roblox session expired" : "Sign in to Roblox";
     back.addEventListener("click", () => location.assign(ROOT.href));
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const pasted = input.value.trim().replace(/^\.ROBLOSECURITY=/, "");
-      if (pasted && !pasted.startsWith(SESSION_PREFIX)) return fail("That isn't a .ROBLOSECURITY value.");
-      const value = pasted || (await proxySession());
-      if (!value) return fail("No Roblox sign-in found in this site's proxy browser. Paste your .ROBLOSECURITY instead.");
-      submit.disabled = true;
-      let accepted = false;
+    open.addEventListener("click", () => {
+      window.open("https://www.roblox.com/login", "_blank", "noopener,noreferrer");
+      error.textContent = "Roblox login opened in a new tab. Sign-in there does not automatically transfer to localhost.";
+    });
+    retry.addEventListener("click", async () => {
+      retry.disabled = true;
+      error.textContent = "Checking for a supported proxy-browser session…";
       try {
-        accepted = await trySession(value, Boolean(pasted));
+        const value = await proxySession();
+        if (value && await trySession(value, false)) {
+          shade.remove();
+          resolve();
+          return;
+        }
+        error.textContent = "No shared Roblox session found. A same-origin proxy-browser login integration is required for game access.";
       } catch (err) {
-        forgetSession();
-        submit.disabled = false;
-        return fail(`Couldn't reach Roblox: ${err.message || err}`);
+        error.textContent = `Couldn't check the session: ${err.message || err}`;
+      } finally {
+        retry.disabled = false;
       }
-      submit.disabled = false;
-      if (!accepted) return fail(pasted ? "Roblox rejected that session." : "The sign-in in this site's proxy browser has expired. Sign in there again.");
-      shade.remove();
-      resolve();
     });
     document.body.append(shade);
-    input.focus();
   });
 }
 
