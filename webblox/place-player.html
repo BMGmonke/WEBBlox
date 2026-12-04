@@ -25,7 +25,7 @@ const cube=[
 ];
 const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(cube),gl.STATIC_DRAW);
 const posLoc=gl.getAttribLocation(program,"p"),mvpLoc=gl.getUniformLocation(program,"mvp"),tintLoc=gl.getUniformLocation(program,"tint");gl.enableVertexAttribArray(posLoc);gl.vertexAttribPointer(posLoc,3,gl.FLOAT,false,0,0);
-gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
 const V=(v,key)=>v&&typeof v==="object"&&key in v?v[key]:v;
 function vec(v,kind){v=V(v,kind)||v||{};if(Array.isArray(v))return [v[0]||0,v[1]||0,v[2]||0];return [Number(v.x)||0,Number(v.y)||0,Number(v.z)||0];}
 function scalar(v,fallback=0){if(v&&typeof v==="object"){const k=Object.keys(v)[0];v=v[k];}return Number.isFinite(Number(v))?Number(v):fallback;}
