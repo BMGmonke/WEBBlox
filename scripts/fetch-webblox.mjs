@@ -1,5 +1,5 @@
 // Pull Roblox's official browser client (binary type "WebClientApp") from
-// setup.rbxcdn.com into vendor/webblox/engine/, plus a pinned copy of its live
+// setup.rbxcdn.com into webblox/engine/, plus a pinned copy of its live
 // FFlags. The engine is an Emscripten build: WasmPlayer.js boots WebClient.js +
 // WebClient.wasm and prefetches every file listed in WebClient.metadata.json
 // from the same base URL.
