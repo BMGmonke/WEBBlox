@@ -91,6 +91,32 @@ async function pool(items, worker) {
   return failures;
 }
 
+function parseFsindex(data) {
+  const header = "rbxfsindex 1\\n";
+  if (!data.startsWith(header)) throw new Error("unsupported WebClient.fsindex.txt format");
+  const entries = [];
+  let previous = Buffer.alloc(0);
+  let pos = Buffer.byteLength(header);
+  const bytes = Buffer.from(data, "utf8");
+  while (pos < bytes.length) {
+    const t1 = bytes.indexOf(9, pos);
+    const t2 = t1 >= 0 ? bytes.indexOf(9, t1 + 1) : -1;
+    const nl = t2 >= 0 ? bytes.indexOf(10, t2 + 1) : -1;
+    if (t1 < 0 || t2 < 0 || nl < 0) throw new Error("truncated WebClient.fsindex.txt");
+    const prefixText = bytes.subarray(pos, t1).toString("ascii");
+    const suffix = bytes.subarray(t1 + 1, t2);
+    const sizeText = bytes.subarray(t2 + 1, nl).toString("ascii");
+    if (!/^\\d+$/.test(prefixText) || !/^\\d+$/.test(sizeText)) throw new Error("malformed WebClient.fsindex.txt");
+    const prefixLength = Number(prefixText);
+    if (prefixLength > previous.length) throw new Error("invalid fsindex path prefix");
+    const full = Buffer.concat([previous.subarray(0, prefixLength), suffix]);
+    entries.push({ path: full.toString("utf8"), size: Number(sizeText) });
+    previous = full;
+    pos = nl + 1;
+  }
+  return entries;
+}
+
 async function findNamedFile(dir, name) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -143,11 +169,21 @@ async function fetchArchivedBuild(upload) {
     throw new Error(`could not extract archive (unzip exit ${unzipCode}): ${error.trim()}`);
   }
 
-  const metadataPath = await findNamedFile(tempDir, "WebClient.metadata.json");
-  if (!metadataPath) throw new Error("archived ZIP does not contain WebClient.metadata.json");
-  const engineDir = dirname(metadataPath);
+  let metadataPath = await findNamedFile(tempDir, "WebClient.metadata.json");
+  let fsindexPath = null;
+  if (!metadataPath) fsindexPath = await findNamedFile(tempDir, "WebClient.fsindex.txt");
+  if (!metadataPath && !fsindexPath) {
+    throw new Error("archived ZIP contains neither WebClient.metadata.json nor WebClient.fsindex.txt");
+  }
+  const engineDir = dirname(metadataPath ?? fsindexPath);
   for (const entry of await readdir(engineDir, { withFileTypes: true })) {
     await cp(join(engineDir, entry.name), join(OUT, entry.name), { recursive: true, force: true });
+  }
+  if (fsindexPath) {
+    const copiedFsindex = join(OUT, "WebClient.fsindex.txt");
+    const entries = parseFsindex(await readFile(copiedFsindex, "utf8"));
+    await writeFile(join(OUT, "WebClient.metadata.json"), JSON.stringify(entries));
+    console.log(`[webblox] converted fsindex to metadata (${entries.length} files)`);
   }
   await rm(tempDir, { recursive: true, force: true });
   await rm(archivePath, { force: true });
