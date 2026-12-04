@@ -25,6 +25,17 @@ self.addEventListener("fetch", (event) => {
 });
 
 async function crossOrigin(request, clientId) {
+  // The browser client sometimes constructs an absolute Roblox CDN URL even
+  // though this exact version is already installed under /blox/engine.
+  // Rewrite those versioned engine assets to localhost before any relay.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const target = new URL(request.url);
+    const engineAsset = target.pathname.match(/^\\/webclient\\/version-[0-9a-f]{16}-RobloxWebClient\\/(.+)$/i);
+    if (/^(?:setup|setup-ak|setup-aws|setup-cfly)\\.rbxcdn\\.com$/i.test(target.hostname) && engineAsset) {
+      const local = new URL(`engine/${engineAsset[1]}`, SCOPE);
+      return fetch(new Request(local, request));
+    }
+  }
   if (request.method === "GET" && FLAGS_URL.test(request.url)) {
     const pinned = await fetch(PINNED_FLAGS, { cache: "no-cache" }).catch(() => null);
     if (pinned?.ok) return reply(200, "", [["content-type", "application/json"]], await pinned.arrayBuffer());
