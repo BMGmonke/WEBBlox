@@ -655,6 +655,9 @@ function askForAssetCapture(placeId) {
         const worker = navigator.serviceWorker.controller;
         if (!worker) throw new Error("Capture worker is not ready; reload and try again.");
         worker.postMessage({ type: "blox-capture-start", placeId, captureId });
+        window.addEventListener("pagehide", () => {
+          worker.postMessage({ type: "blox-capture-stop", captureId });
+        }, { once: true });
         shade.remove();
         resolve();
       } catch (err) {
