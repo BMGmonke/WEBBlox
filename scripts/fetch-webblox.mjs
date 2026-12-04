@@ -205,8 +205,11 @@ async function main() {
     const fetched = await download(`${base}/WebClient.metadata.json`, join(OUT, "WebClient.metadata.json"));
     console.log(`[webblox] ${fetched ? "fetched" : "kept"} WebClient.metadata.json`);
   } catch (error) {
-    if (!String(error.message).includes("HTTP 403")) throw error;
+    // Roblox may return 403, 404, or a CDN-level failure when the metadata
+    // object is unavailable. The archive is keyed to this exact upload hash,
+    // so use it for any metadata fetch failure rather than aborting here.
     metadataAvailable = false;
+    console.warn(`[webblox] metadata fetch failed (${error.message}); restoring exact build ${upload} from the versioned archive.`);
     await restoreArchivedBuild(upload);
   }
 
