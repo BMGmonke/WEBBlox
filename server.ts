@@ -4,10 +4,15 @@ import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
+import { restoreParts } from "./scripts/webclient-bundle.mjs";
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
 const engineDir = resolve(import.meta.dir, "webblox", "engine");
+
+// A GitHub checkout contains only the three safe-sized parts. Rebuild the
+// original engine files before the local player server starts.
+await restoreParts();
 
 let importState = { running: false, exitCode: null as number | null, log: "" };
 
