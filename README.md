@@ -168,3 +168,17 @@ bun run typecheck
   their CDN, not distributed here.
 - [epoxy-transport](https://github.com/MercuryWorkshop/epoxy-transport) and
   [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop.
+
+
+## Offline RBXL Play
+
+WEBBlox's captured WebClient is for joining Roblox servers; it is not an offline place runtime. For local `.rbxl` play, WEBBlox can install the browser build of [Rustudio](https://github.com/rustudio-org/rustudio) (GPL-3.0), which provides WASM Luau, local client/server simulation, physics, characters and WebGPU/WebGL2 rendering.
+
+Install its separately licensed release once:
+
+```sh
+bun run install:play-runtime
+bun start
+```
+
+The first Rustudio launch may download required Studio content packs. After the needed content is cached, the Play Runtime at `http://127.0.0.1:8088/` opens local RBXL files in its browser file picker. The WEBBlox importer lists saved RBXL uploads and provides a download link. Rustudio is downloaded separately and is not copied into this repository.
