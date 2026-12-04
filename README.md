@@ -16,7 +16,7 @@ Needs [Bun](https://bun.sh) and Node 18+ (for the fetch script).
 
 ```sh
 bun install
-bun run fetch:webblox   # ~255 MB into vendor/webblox/engine/
+bun run fetch:webblox   # ~255 MB into webblox/engine/
 bun start               # http://127.0.0.1:8080/blox/
 ```
 
