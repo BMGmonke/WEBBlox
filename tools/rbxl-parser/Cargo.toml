@@ -1,0 +1,14 @@
+[package]
+name = "webblox-rbxl-parser"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "webblox-rbxl-parser"
+path = "src/main.rs"
+
+[dependencies]
+rbx_binary = { git = "https://github.com/rojo-rbx/rbx-dom.git", branch = "master" }
+rbx_dom_weak = { git = "https://github.com/rojo-rbx/rbx-dom.git", branch = "master" }
+serde_json = "1"
