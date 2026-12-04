@@ -154,7 +154,56 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   let response: Response;
   try {
-    if (url.pathname === "/") {
+    if (url.pathname === "/api/rbxl" && req.method === "GET") {
+      const root = resolve(ROOT, "webblox", "place-parts");
+      const places: any[] = [];
+      try {
+        for (const id of await readdir(root)) {
+          if (!/^[a-f0-9]{32}$/.test(id)) continue;
+          try {
+            const meta = JSON.parse(await readFile(join(root, id, "manifest.json"), "utf8"));
+            places.push({ id, name: meta.name, size: meta.size, parts: meta.parts, uploadedAt: meta.uploadedAt });
+          } catch {}
+        }
+      } catch {}
+      places.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+      response = Response.json(places);
+    } else if (url.pathname === "/api/rbxl" && req.method === "POST") {
+      const body = await new Response(req).json() as any;
+      if (typeof body.name !== "string" || !body.name.toLowerCase().endsWith(".rbxl") ||
+          !Number.isSafeInteger(body.size) || body.size < 1 ||
+          !Number.isSafeInteger(body.parts) || body.parts < 1 || body.parts > 10000) {
+        throw new Error("Invalid RBXL upload manifest.");
+      }
+      const id = crypto.randomUUID().replace(/-/g, "");
+      const dir = resolve(ROOT, "webblox", "place-parts", id);
+      await mkdir(dir, { recursive: true });
+      await Bun.write(join(dir, "manifest.json"), JSON.stringify({
+        id, name: body.name.slice(0, 180), size: body.size, parts: body.parts,
+        partBytes: body.partBytes, uploadedAt: new Date().toISOString(), format: "webblox-rbxl-parts-v1"
+      }, null, 2));
+      response = Response.json({ ok: true, id });
+    } else if (/^\/api\/rbxl\/[a-f0-9]{32}\/\d+$/.test(url.pathname) && req.method === "PUT") {
+      const [, , id, partText] = url.pathname.split("/");
+      const part = Number(partText);
+      const dir = resolve(ROOT, "webblox", "place-parts", id);
+      const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      if (part < 0 || part >= meta.parts || !Number.isSafeInteger(part)) throw new Error("RBXL part index out of range.");
+      const path = join(dir, `part-${String(part + 1).padStart(5, "0")}.bin`);
+      const length = Number(req.headers["content-length"] || 0);
+      if (!length || length >= 95 * 1024 * 1024) throw new Error("Each RBXL part must be smaller than 95 MiB.");
+      await pipeline(req, createWriteStream(path));
+      if ((await stat(path)).size !== length) throw new Error("RBXL part upload was incomplete.");
+      response = Response.json({ ok: true, part, bytes: length });
+    } else if (/^\/api\/rbxl\/[a-f0-9]{32}\/\d+$/.test(url.pathname) && req.method === "GET") {
+      const [, , id, partText] = url.pathname.split("/");
+      const part = Number(partText);
+      const dir = resolve(ROOT, "webblox", "place-parts", id);
+      const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      if (part < 0 || part >= meta.parts) throw new Error("RBXL part index out of range.");
+      const path = join(dir, `part-${String(part + 1).padStart(5, "0")}.bin`);
+      response = new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream" } });
+    } else if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/api/offline-captures" && req.method === "GET") {
       const root = resolve(ROOT, "webblox", "offline-captures", "94794449272305");
