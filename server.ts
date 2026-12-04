@@ -156,6 +156,26 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    } else if (/^\/api\/offline-assets\/[a-f0-9]{64}$/.test(url.pathname) && req.method === "PUT") {
+      const key = url.pathname.split("/").pop()!;
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 15 * 1024 * 1024) throw new Error("Offline asset exceeds 15 MiB.");
+        chunks.push(Buffer.from(chunk));
+      }
+      if (!size) throw new Error("Empty offline asset.");
+      const dir = resolve(ROOT, "webblox", "offline-assets");
+      await mkdir(dir, { recursive: true });
+      await Bun.write(join(dir, key + ".bin"), Buffer.concat(chunks));
+      await Bun.write(join(dir, key + ".json"), JSON.stringify({
+        url: String(req.headers["x-asset-url"] || "").slice(0, 4096),
+        contentType: String(req.headers["content-type"] || "application/octet-stream").slice(0, 128),
+        bytes: size,
+        cachedAt: new Date().toISOString()
+      }));
+      response = Response.json({ ok: true, key, bytes: size });
     } else if (url.pathname === "/api/import" && req.method === "POST") {
       const started = await startImport();
       response = Response.json({ started, ...importState }, { status: started ? 202 : 409 });
