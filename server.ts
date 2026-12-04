@@ -14,6 +14,12 @@ const engineDir = resolve(import.meta.dir, "webblox", "engine");
 // original engine files before the local player server starts.
 await restoreParts();
 
+// Older GitHub bundles predate the runtime report. Generate it from the
+// restored official client once, so a normal server start does the inspection.
+if (!(await Bun.file(resolve(engineDir, "runtime-capabilities.json")).exists())) {
+  await import("./scripts/inspect-webclient.mjs");
+}
+
 let importState = { running: false, exitCode: null as number | null, log: "" };
 
 function appendLog(chunk: Uint8Array) {
