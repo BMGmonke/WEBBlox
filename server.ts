@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
 
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT) || 8089;
 const HOST = process.env.HOST || "127.0.0.1";
 
 // The page's epoxy client opens TLS to Roblox through this; nothing else is
