@@ -522,7 +522,7 @@ function showLauncher() {
       </section>
       <strong>Saved place files</strong>
       <ul class="launcher-games rbxl-places"></ul>
-      <p class="offline-note">RBXL parts are stored in the local WEBBlox repository so you can commit and push them. Reassembling preserves the original file. The Roblox WebClient cannot load a raw RBXL directly; an RBXL parser and compatible 3D runtime are still required before this can launch as an offline experience.</p>
+      <p class="offline-note">RBXL parts are stored in the local WEBBlox repository. “Play offline 3D” parses the saved binary DataModel with rbx-dom and renders supported BaseParts in a local WebGL viewer. Mesh assets, Terrain, Luau scripts, and Roblox service behavior are not emulated yet.</p>
       <hr>
       <p class="launcher-status offline-status" role="status">Reading local captures…</p>
       <ul class="launcher-games offline-captures"></ul>
@@ -554,6 +554,12 @@ function showLauncher() {
         const meta = document.createElement("span");
         meta.className = "meta";
         meta.textContent = `${(place.size / 1048576).toFixed(1)} MiB · ${place.parts} part(s) · ${new Date(place.uploadedAt).toLocaleString()}`;
+        const play = document.createElement("button");
+        play.type = "button";
+        play.textContent = "Play offline 3D";
+        play.addEventListener("click", () => {
+          location.href = `/place-player?id=${encodeURIComponent(place.id)}`;
+        });
         const download = document.createElement("button");
         download.type = "button";
         download.textContent = "Reassemble RBXL";
@@ -584,7 +590,7 @@ function showLauncher() {
             rbxlStatus.textContent = `Reassembly failed: ${error.message || error}`;
           } finally { download.disabled = false; }
         });
-        item.append(title, meta, download);
+        item.append(title, meta, play, download);
         rbxlPlaces.append(item);
       }
       if (!places.length) rbxlPlaces.textContent = "No RBXL files uploaded yet.";
