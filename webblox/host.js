@@ -493,6 +493,11 @@ function showLauncher() {
     .offline-captures a{color:#9bc5ff;overflow-wrap:anywhere}
     .offline-captures .meta{display:block;color:#aebbd0;font-size:12px;margin-top:4px}
     .refresh-offline{margin-top:12px;padding:9px 13px}
+    .rbxl-upload{display:grid;gap:9px;margin:14px 0;padding:14px;border:1px solid #3b4658;border-radius:12px}
+    .rbxl-upload input{max-width:100%;color:#dce6f5}
+    .rbxl-upload .rbxl-status{font-size:13px;color:#b7c6da;overflow-wrap:anywhere}
+    .rbxl-place{padding:12px 0;border-bottom:1px solid #344052}
+    .rbxl-place button{margin-top:8px}
   `;
   document.head.append(launcherStyle);
   launcher.innerHTML = `
@@ -509,10 +514,20 @@ function showLauncher() {
       <ul class="launcher-games"></ul>
     </section>
     <section class="launcher-panel" data-panel="offline" hidden>
+      <section class="rbxl-upload">
+        <strong>Import an RBXL place file</strong>
+        <input class="rbxl-file" type="file" accept=".rbxl,application/octet-stream">
+        <button type="button" class="rbxl-upload-button">Split and save to this repo</button>
+        <p class="rbxl-status" role="status">Files are split into chunks smaller than 95 MiB under webblox/place-parts/.</p>
+      </section>
+      <strong>Saved place files</strong>
+      <ul class="launcher-games rbxl-places"></ul>
+      <p class="offline-note">RBXL parts are stored in the local WEBBlox repository so you can commit and push them. Reassembling preserves the original file. The Roblox WebClient cannot load a raw RBXL directly; an RBXL parser and compatible 3D runtime are still required before this can launch as an offline experience.</p>
+      <hr>
       <p class="launcher-status offline-status" role="status">Reading local captures…</p>
       <ul class="launcher-games offline-captures"></ul>
-      <p class="offline-note">Captured files are stored on this device. Asset captures are not complete .rbxl maps and cannot yet run as offline Roblox experiences.</p>
-      <button type="button" class="refresh-offline">Refresh captures</button>
+      <p class="offline-note">Observed asset captures are separate from complete place files.</p>
+      <button type="button" class="refresh-offline">Refresh</button>
     </section>`;
   const form = launcher.querySelector("form");
   const input = launcher.querySelector('input[type="search"]');
@@ -520,7 +535,82 @@ function showLauncher() {
   const list = launcher.querySelector(".launcher-panel[data-panel='search'] .launcher-games");
   const offlineStatus = launcher.querySelector(".offline-status");
   const offlineList = launcher.querySelector(".offline-captures");
+  const rbxlFile = launcher.querySelector(".rbxl-file");
+  const rbxlStatus = launcher.querySelector(".rbxl-status");
+  const rbxlPlaces = launcher.querySelector(".rbxl-places");
   let search = 0;
+  const RBXL_PART_BYTES = 90 * 1024 * 1024;
+  async function loadSavedPlaces() {
+    rbxlPlaces.replaceChildren();
+    try {
+      const response = await fetch("/api/rbxl", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const places = await response.json();
+      for (const place of places) {
+        const item = document.createElement("li");
+        item.className = "rbxl-place";
+        const title = document.createElement("strong");
+        title.textContent = place.name;
+        const meta = document.createElement("span");
+        meta.className = "meta";
+        meta.textContent = `${(place.size / 1048576).toFixed(1)} MiB · ${place.parts} part(s) · ${new Date(place.uploadedAt).toLocaleString()}`;
+        const download = document.createElement("button");
+        download.type = "button";
+        download.textContent = "Reassemble RBXL";
+        download.addEventListener("click", async () => {
+          download.disabled = true;
+          rbxlStatus.textContent = "Reassembling original place file…";
+          try {
+            const chunks = [];
+            for (let i = 0; i < place.parts; i++) {
+              const part = await fetch(`/api/rbxl/${place.id}/${i}`);
+              if (!part.ok) throw new Error(`Missing part ${i + 1}`);
+              chunks.push(await part.blob());
+            }
+            const blob = new Blob(chunks, { type: "application/octet-stream" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = place.name; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
+            rbxlStatus.textContent = "Original RBXL reassembled.";
+          } catch (error) {
+            rbxlStatus.textContent = `Reassembly failed: ${error.message || error}`;
+          } finally { download.disabled = false; }
+        });
+        item.append(title, meta, download);
+        rbxlPlaces.append(item);
+      }
+      if (!places.length) rbxlPlaces.textContent = "No RBXL files uploaded yet.";
+    } catch (error) { rbxlStatus.textContent = `Could not list RBXL files: ${error.message || error}`; }
+  }
+  launcher.querySelector(".rbxl-upload-button").addEventListener("click", async () => {
+    const file = rbxlFile.files?.[0];
+    if (!file) { rbxlStatus.textContent = "Choose an .rbxl file first."; return; }
+    if (!file.name.toLowerCase().endsWith(".rbxl")) { rbxlStatus.textContent = "Choose a .rbxl file."; return; }
+    const parts = Math.ceil(file.size / RBXL_PART_BYTES);
+    const button = launcher.querySelector(".rbxl-upload-button");
+    button.disabled = true;
+    let id = null;
+    try {
+      rbxlStatus.textContent = `Preparing ${parts} part(s)…`;
+      const created = await fetch("/api/rbxl", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, parts, partBytes: RBXL_PART_BYTES })
+      });
+      if (!created.ok) throw new Error((await created.json()).error || `HTTP ${created.status}`);
+      id = (await created.json()).id;
+      for (let i = 0; i < parts; i++) {
+        const chunk = file.slice(i * RBXL_PART_BYTES, Math.min(file.size, (i + 1) * RBXL_PART_BYTES));
+        rbxlStatus.textContent = `Uploading part ${i + 1}/${parts} (${(chunk.size / 1048576).toFixed(1)} MiB)…`;
+        const uploaded = await fetch(`/api/rbxl/${id}/${i}`, { method: "PUT", body: chunk });
+        if (!uploaded.ok) throw new Error((await uploaded.json()).error || `Part ${i + 1} failed: HTTP ${uploaded.status}`);
+      }
+      rbxlStatus.textContent = `Saved ${file.name} as ${parts} repo part(s).`;
+      await loadSavedPlaces();
+    } catch (error) {
+      rbxlStatus.textContent = `Upload failed${id ? ` (partial upload ${id})` : ""}: ${error.message || error}`;
+    } finally { button.disabled = false; }
+  });
   async function loadOfflineCaptures() {
     offlineStatus.textContent = "Reading local captures…";
     offlineList.replaceChildren();
@@ -575,7 +665,8 @@ function showLauncher() {
       if (selected === "offline") loadOfflineCaptures();
     });
   });
-  launcher.querySelector(".refresh-offline").addEventListener("click", loadOfflineCaptures);
+  launcher.querySelector(".refresh-offline").addEventListener("click", () => { loadOfflineCaptures(); loadSavedPlaces(); });
+  loadSavedPlaces();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const place = placeFromInput(input.value);
