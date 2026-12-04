@@ -157,7 +157,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}$/.test(url.pathname) && req.method === "POST") {
-      const [, , placeId, captureId] = url.pathname.split("/");
+      const [, , , placeId, captureId] = url.pathname.split("/");
       const dir = resolve(ROOT, "webblox", "offline-captures", placeId, captureId);
       await mkdir(join(dir, "assets"), { recursive: true });
       await Bun.write(join(dir, "README.txt"),
@@ -169,7 +169,7 @@ const server = createServer(async (req, res) => {
       }, null, 2));
       response = Response.json({ ok: true, placeId, captureId });
     } else if (/^\/api\/offline-captures\/94794449272305\/[a-f0-9]{32}\/[a-f0-9]{64}$/.test(url.pathname) && req.method === "PUT") {
-      const [, , placeId, captureId, key] = url.pathname.split("/");
+      const [, , , placeId, captureId, key] = url.pathname.split("/");
       const chunks: Buffer[] = [];
       let size = 0;
       for await (const chunk of req) {
