@@ -76,8 +76,8 @@ export async function pack() {
 
 export async function restoreParts() {
   try {
-    await stat(join(ENGINE, "version.json"));
-    return false;
+    const current = JSON.parse(await readFile(join(ENGINE, "version.json"), "utf8"));
+    if (current.complete) return false;
   } catch {}
   let manifest;
   try { manifest = JSON.parse(await readFile(MANIFEST, "utf8")); }
