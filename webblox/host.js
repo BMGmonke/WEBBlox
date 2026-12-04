@@ -564,14 +564,43 @@ function installRuntimeEnhancements() {
   document.addEventListener("fullscreenchange", () => {
     button.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
   });
+  const canvas = document.getElementById("canvas");
+  // Keep the drawing buffer at the device's native pixel resolution, not just
+  // CSS pixels. ResizeObserver follows mobile viewport and orientation changes.
+  const resizeCanvas = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(rect.width * dpr));
+    const height = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+  };
+  new ResizeObserver(resizeCanvas).observe(canvas);
+  window.addEventListener("resize", resizeCanvas, { passive: true });
+  window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
+  resizeCanvas();
+
   window.__WEBBLOX_CAPABILITIES__ = {
     webgpuAvailable: !!navigator.gpu,
+    webgpuAdapter: false,
     sharedMemoryAvailable: window.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined",
     hardwareConcurrency: navigator.hardwareConcurrency || 1,
     devicePixelRatio: window.devicePixelRatio || 1,
     screenWidth: window.screen?.width || window.innerWidth,
-    screenHeight: window.screen?.height || window.innerHeight
+    screenHeight: window.screen?.height || window.innerHeight,
+    canvasWidth: canvas.width,
+    canvasHeight: canvas.height
   };
+  // Probe a real adapter before the official runtime boots. The engine can
+  // select its WebGPU path when its own runtime supports it.
+  if (navigator.gpu) {
+    navigator.gpu.requestAdapter().then(adapter => {
+      window.__WEBBLOX_GPU_ADAPTER__ = adapter;
+      window.__WEBBLOX_CAPABILITIES__.webgpuAdapter = !!adapter;
+      if (adapter) console.info("[blox] WebGPU adapter ready:", adapter.info || adapter.limits);
+      else console.warn("[blox] WebGPU is exposed but no adapter was granted.");
+    }).catch(error => console.warn("[blox] WebGPU adapter unavailable:", error));
+  }
   console.info("[blox] runtime capabilities:", window.__WEBBLOX_CAPABILITIES__);
 }
 
