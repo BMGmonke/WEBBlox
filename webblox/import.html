@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WEBBlox Local Importer</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10131a;color:#f3f5f8}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:min(720px,100%);background:#1a202b;border:1px solid #303a49;border-radius:18px;padding:24px}
+h1{margin:0 0 8px;font-size:1.7rem}p{color:#b7c1cf;line-height:1.5}
+button,a{display:inline-block;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;text-decoration:none}
+button{background:#4b8cff;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+a{background:#293548;color:#e8f0ff;margin-left:8px}
+#status{margin:18px 0 8px;font-weight:650}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0f15;border:1px solid #303a49;border-radius:10px;padding:14px;max-height:42vh;overflow:auto;color:#d4e0f2;font-size:12px}
+small{color:#98a5b6}
+</style>
+</head>
+<body><main>
+<h1>WEBBlox Local Importer</h1>
+<p>Import the Roblox WebClient into this repository. The localhost server downloads it and saves every file under <code>webblox/engine/</code>. The player then serves those files locally; it does not fetch engine assets from the CDN in the browser.</p>
+<button id="import">Import WebClient from CDN</button><a href="/blox/">Open WEBBlox</a>
+<div id="status">Ready. Start the import when you have an internet connection.</div>
+<pre id="log">Waiting for import…</pre>
+<small>After a successful import, the engine folder is ready to include in your GitHub repository. Large files may require Git LFS.</small>
+</main>
+<script>
+const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");
+let polling=false;
+async function refresh(){
+ const r=await fetch("/api/import-status",{cache:"no-store"});const s=await r.json();
+ status.textContent=s.running?"Downloading WebClient…":s.exitCode===0?"Import complete — engine saved locally.":s.exitCode!==null?"Import failed. See log below.":"Ready to import.";
+ log.textContent=s.log||"Waiting for import…";log.scrollTop=log.scrollHeight;
+ button.disabled=s.running;return s.running;
+}
+button.addEventListener("click",async()=>{
+ button.disabled=true;status.textContent="Starting import…";
+ const r=await fetch("/api/import",{method:"POST"});const s=await r.json();
+ if(!r.ok){status.textContent="An import is already running.";button.disabled=false;return;}
+ await refresh();
+ if(!polling){polling=true;while(await refresh())await new Promise(resolve=>setTimeout(resolve,1200));polling=false;}
+});
+refresh().catch(e=>{status.textContent="Could not reach local importer.";log.textContent=String(e);});
+</script>
+</body></html>
