@@ -1,6 +1,6 @@
 // /blox/: Roblox's browser client. The host page (webblox/) and its relay
 // worker, the epoxy Wisp client they share with the browser page, and the
-// engine pulled by scripts/fetch-webblox.mjs (vendor/webblox/engine/).
+// engine pulled by scripts/fetch-webblox.mjs (webblox/engine/).
 //
 // Every response is cross-origin isolated: the engine runs on pthreads over a
 // shared WebAssembly.Memory, which needs SharedArrayBuffer.
@@ -28,7 +28,7 @@ const ENGINE_PATH = /^[A-Za-z0-9_@ .()+-]+(?:\/[A-Za-z0-9_@ .()+-]+)*$/;
 export type BloxPaths = {
   /** webblox/: index.html, host.js, host.css, sw.js. */
   host: string;
-  /** vendor/webblox/engine/. */
+  /** webblox/engine/. */
   engine: string;
   /** The epoxy Wisp client bundle (@mercuryworkshop/epoxy-transport's dist/index.mjs). */
   epoxy: string;
