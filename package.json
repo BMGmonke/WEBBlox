@@ -7,7 +7,8 @@
     "start": "bun server.ts",
     "fetch:webblox": "node scripts/fetch-webblox.mjs",
     "test": "bun test",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "inspect:webclient": "node scripts/inspect-webclient.mjs"
   },
   "dependencies": {
     "@mercuryworkshop/epoxy-transport": "3.0.1",
