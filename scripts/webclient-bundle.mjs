@@ -22,7 +22,7 @@ function run(command, args, cwd = ROOT) {
   });
 }
 
-async function pack() {
+export async function pack() {
   const version = JSON.parse(await readFile(join(ENGINE, "version.json"), "utf8"));
   if (!version.complete) throw new Error("Refusing to package an incomplete WebClient download.");
   await rm(PARTS, { recursive: true, force: true });
