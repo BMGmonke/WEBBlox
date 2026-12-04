@@ -45,7 +45,7 @@ async function cacheGameAsset(requestUrl, response, capture) {
     host.endsWith(".rbxcdn.com");
   if (!relevantHost) return;
   const type = (response.headers.get("content-type") || "application/octet-stream").split(";")[0].trim();
-  if (!/^(image\/|audio\/|application\/json$|application\/octet-stream$)/i.test(type)) return;
+  if (!/^(image\/|audio\/|video\/|model\/|application\/(?:json|octet-stream|x-[a-z0-9.+-]+|vnd\.[a-z0-9.+-]+))/i.test(type)) return;
   const bytes = await response.clone().arrayBuffer();
   if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024) return;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestUrl));
