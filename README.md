@@ -19,7 +19,7 @@ bun install
 bun start               # http://127.0.0.1:8080/
 ```
 
-Open the local importer page and press **Import WebClient from CDN**. The server downloads the engine into `webblox/engine/`; then open `/blox/`. You can also run `bun run fetch:webblox` directly. After importing, the engine is served from local files, so the browser does not fetch engine assets from Roblox's CDN.
+Open the local importer page and press **Import WebClient from CDN**. The importer downloads the engine, then automatically packages it into exactly three files under `webblox/engine-parts/` (each capped at 95 MiB). The original engine is retained locally for immediate playback. Commit `webblox/engine-parts/` to GitHub; on a fresh checkout, `bun start` verifies and reassembles the three parts into `webblox/engine/` before serving `/blox/`. You can also run `bun run fetch:webblox` directly. The browser receives engine files from localhost, not Roblox's CDN.
 
 `PORT` and `HOST` change where it listens. The page must be served over HTTPS
 (or from `localhost`) for service workers and `SharedArrayBuffer`.
@@ -69,7 +69,7 @@ flowchart LR
 | `webblox/sw.js` | Service worker scoped to `/blox/` that hands cross-origin requests to the page. |
 | `server/blox.ts` | `createBloxHandler(paths)`: serves `/blox/*` with the isolation headers and serves engine files only from the local `webblox/engine/` bundle (no browser-to-CDN fallback). |
 | `server.ts` | Standalone server: local importer dashboard at `/`, `/blox/`, and a Wisp server at `/wisp/` limited to Roblox hosts on port 443. |
-| `scripts/fetch-webblox.mjs` | Downloads the engine into `webblox/engine/` (resumable, size-checked). |
+| `scripts/fetch-webblox.mjs` | Downloads the engine and automatically creates the three-part GitHub bundle. |\n| `scripts/webclient-bundle.mjs` | Splits the engine archive into three sub-95-MiB files and verifies/reassembles them on startup. |
 | `integrations/scramjet/` | Optional: a Scramjet 2 frame plugin that turns Play on roblox.com into `/blox/`. |
 
 ## Engine
