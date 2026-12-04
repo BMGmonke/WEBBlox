@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { resolve, join } from "node:path";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, rename, stat } from "node:fs/promises";
+import { mkdir, readFile, rm, rename, stat, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
@@ -107,6 +107,41 @@ async function completeUpload() {
     throw error;
   }
 }
+// Install the committed three-part client bundle on startup. This makes
+// the repository self-contained: normal server startup does not contact the
+// Roblox CDN or require a separate import/upload step.
+async function installBundledEngine() {
+  const bundleDir = resolve(ROOT, "webblox", "engine-parts");
+  let manifest: any;
+  try {
+    manifest = JSON.parse(await readFile(join(bundleDir, "manifest.json"), "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      console.log("[webblox] no committed engine-parts bundle; waiting for manual import.");
+      return;
+    }
+    throw error;
+  }
+  if (manifest.format !== "webblox-webclient-tar-gzip-v1" ||
+      JSON.stringify(manifest.parts) !== JSON.stringify(partNames) ||
+      !Array.isArray(manifest.sizes) || manifest.sizes.length !== 3 ||
+      manifest.sizes.some((n: number) => !Number.isSafeInteger(n) || n < 0 || n > maxPartBytes) ||
+      !Number.isSafeInteger(manifest.archiveSize) ||
+      manifest.archiveSize !== manifest.sizes.reduce((a: number, b: number) => a + b, 0) ||
+      !/^[a-f0-9]{64}$/.test(manifest.archiveSha256)) {
+    throw new Error("Committed engine-parts manifest is invalid.");
+  }
+  await mkdir(uploadDir, { recursive: true });
+  await Bun.write(join(uploadDir, "manifest.json"), JSON.stringify(manifest));
+  for (const name of partNames) {
+    await copyFile(join(bundleDir, name), join(uploadDir, name));
+  }
+  await completeUpload();
+  console.log("[webblox] installed and checksum-verified committed client bundle.");
+}
+
+await installBundledEngine();
+
 wisp.options.hostname_whitelist = [/(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i];
 wisp.options.port_whitelist = [443];
 logging.set_level(logging.WARN);
