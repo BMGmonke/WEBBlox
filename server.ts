@@ -192,19 +192,25 @@ const server = createServer(async (req, res) => {
       const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
       if (part < 0 || part >= meta.parts || !Number.isSafeInteger(part)) throw new Error("RBXL part index out of range.");
       const path = join(dir, `part-${String(part + 1).padStart(5, "0")}.bin`);
-      const length = Number(req.headers["content-length"] || 0);
-      if (!length || length >= 95 * 1024 * 1024) throw new Error("Each RBXL part must be smaller than 95 MiB.");
       await pipeline(req, createWriteStream(path));
-      if ((await stat(path)).size !== length) throw new Error("RBXL part upload was incomplete.");
-      response = Response.json({ ok: true, part, bytes: length });
+      const actualSize = (await stat(path)).size;
+      const expectedSize = Math.min(meta.partBytes, meta.size - part * meta.partBytes);
+      if (!actualSize || actualSize >= 95 * 1024 * 1024 || actualSize !== expectedSize) {
+        await rm(path, { force: true });
+        throw new Error(`RBXL part ${part + 1} size mismatch: received ${actualSize}, expected ${expectedSize} bytes (limit is below 95 MiB).`);
+      }
+      response = Response.json({ ok: true, part, bytes: actualSize });
     } else if (/^\/api\/rbxl\/[a-f0-9]{32}\/\d+$/.test(url.pathname) && req.method === "GET") {
-      const [, , id, partText] = url.pathname.split("/");
+      const [, , , id, partText] = url.pathname.split("/");
       const part = Number(partText);
       const dir = resolve(ROOT, "webblox", "place-parts", id);
       const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
-      if (part < 0 || part >= meta.parts) throw new Error("RBXL part index out of range.");
+      if (!Number.isSafeInteger(part) || part < 0 || part >= meta.parts) throw new Error("RBXL part index out of range.");
       const path = join(dir, `part-${String(part + 1).padStart(5, "0")}.bin`);
-      response = new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream" } });
+      const info = await stat(path);
+      const expectedSize = Math.min(meta.partBytes, meta.size - part * meta.partBytes);
+      if (info.size !== expectedSize) throw new Error(`RBXL part ${part + 1} is incomplete: ${info.size}/${expectedSize} bytes.`);
+      response = new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream", "content-length": String(info.size) } });
     } else if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/api/offline-captures" && req.method === "GET") {
