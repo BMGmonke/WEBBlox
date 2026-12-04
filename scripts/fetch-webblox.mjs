@@ -128,10 +128,15 @@ async function fetchArchivedBuild(upload) {
   await rm(tempDir, { recursive: true, force: true });
   await mkdir(tempDir, { recursive: true });
 
-  const unzip = Bun.spawn(["unzip", "-oq", archivePath, "-d", tempDir], {
-    stdout: "ignore",
-    stderr: "pipe"
-  });
+  let unzip;
+  try {
+    unzip = Bun.spawn(["unzip", "-oq", archivePath, "-d", tempDir], {
+      stdout: "ignore",
+      stderr: "pipe"
+    });
+  } catch {
+    throw new Error("archive fallback needs unzip; install it with: apt install unzip");
+  }
   const unzipCode = await unzip.exited;
   if (unzipCode !== 0) {
     const error = await new Response(unzip.stderr).text();
