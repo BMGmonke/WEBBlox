@@ -3,13 +3,14 @@
 import { createWriteStream, createReadStream } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { resolve, join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import { spawn } from "node:child_process";
 
-const ROOT = resolve(import.meta.dirname, "..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEST = resolve(ROOT, "webblox", "rustudio-web");
 const URL = "https://github.com/rustudio-org/rustudio/releases/download/v0.9.0/rustudio-web.tar.gz";
 const SHA256 = "f218d520f730db0eee98132151bfcb68b54c2e43ba02d69ab59ccc1159165d74";
