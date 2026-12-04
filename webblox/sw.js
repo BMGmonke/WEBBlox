@@ -36,7 +36,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 
-async function cacheAvatarAsset(requestUrl, response, capture) {
+async function cacheGameAsset(requestUrl, response, capture) {
   if (!capture || response.status !== 200) return;
   const url = new URL(requestUrl);
   const host = url.hostname.toLowerCase();
@@ -57,7 +57,7 @@ async function cacheAvatarAsset(requestUrl, response, capture) {
       body: bytes
     });
   } catch (error) {
-    console.warn("[blox] couldn't save cached avatar asset:", error);
+    console.warn("[blox] couldn't save captured game asset:", error);
   }
 }
 
@@ -86,7 +86,7 @@ async function crossOrigin(request, clientId) {
       body,
     });
     if (request.method === "GET" && result.status === 200 && activeCapture) {
-      await cacheAvatarAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }), activeCapture);
+      await cacheGameAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }), activeCapture);
     }
     return reply(result.status, result.statusText, result.headers, result.body);
   } catch (error) {
