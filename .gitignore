@@ -5,3 +5,7 @@ vendor/
 # Runtime captures stay local; do not commit user asset data.
 /webblox/offline-captures/
 /webblox/offline-assets/
+
+# Separately downloaded GPL-3.0 browser play runtime (not vendored in WEBBlox).
+/webblox/rustudio-web/
+/webblox/rustudio-web.previous/
