@@ -111,12 +111,12 @@ public class MainActivity extends Activity {
         addControl("‹", () -> current().goBack());
         addControl("›", () -> current().goForward());
         addControl("↻", () -> current().reload());
+        addControl("↓", this::confirmCapture);
         addControl("+", () -> addTab("about:blank"));
         tabLabel = new TextView(this);
         tabLabel.setTextColor(Color.WHITE);
         tabLabel.setGravity(Gravity.CENTER);
         controls.addView(tabLabel, new LinearLayout.LayoutParams(dp(42), dp(40)));
-        addControl("CAPTURE", this::confirmCapture);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setVisibility(View.GONE);
