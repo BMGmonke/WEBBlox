@@ -27,6 +27,15 @@ const BINARY_TYPE = "WebClientApp";
 const CLIENT_VERSION_URL = `https://clientsettings.roblox.com/v2/client-version/${BINARY_TYPE}`;
 const FLAGS_URL = `https://clientsettingscdn.roblox.com/v2/settings/application/${BINARY_TYPE}`;
 const CDN = "https://setup.rbxcdn.com/webclient";
+// Roblox setup assets are mirrored; the balanced host can return 403 while a
+// regional mirror still has the exact same versioned object.
+const CDN_MIRRORS = [
+  "https://setup.rbxcdn.com",
+  "https://setup-ak.rbxcdn.com",
+  "https://setup-aws.rbxcdn.com",
+  "https://setup-cfly.rbxcdn.com",
+  "https://roblox-setup.cachefly.net",
+];
 // Loaded by WasmPlayer.js by name; everything else comes from the metadata list.
 const CORE = ["WasmPlayer.js", "WebClient.js", "WebClient.wasm"];
 const CONCURRENCY = 16;
@@ -54,24 +63,33 @@ async function sizeOnDisk(path) {
 async function download(url, path, expectedSize) {
   const existing = await sizeOnDisk(path);
   if (existing >= 0 && (expectedSize === undefined || existing === expectedSize)) return false;
+  const parsed = new URL(url);
+  const suffix = parsed.pathname;
+  const hosts = parsed.hostname === "setup.rbxcdn.com"
+    ? CDN_MIRRORS
+    : [parsed.origin];
   let lastError;
   for (let attempt = 1; attempt <= RETRIES; attempt++) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = Buffer.from(await res.arrayBuffer());
-      const declared = res.headers.get("content-encoding") ? NaN : Number(res.headers.get("content-length"));
-      const want = expectedSize ?? (Number.isFinite(declared) ? declared : undefined);
-      if (want !== undefined && body.length !== want) throw new Error(`size ${body.length}, expected ${want}`);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(`${path}.part`, body);
-      await rename(`${path}.part`, path);
-      return true;
-    } catch (err) {
-      lastError = err;
+    for (const host of hosts) {
+      const candidate = `${host}${suffix}${parsed.search}`;
+      try {
+        const res = await fetch(candidate);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = Buffer.from(await res.arrayBuffer());
+        const declared = res.headers.get("content-encoding") ? NaN : Number(res.headers.get("content-length"));
+        const want = expectedSize ?? (Number.isFinite(declared) ? declared : undefined);
+        if (want !== undefined && body.length !== want) throw new Error(`size ${body.length}, expected ${want}`);
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(`${path}.part`, body);
+        await rename(`${path}.part`, path);
+        if (host !== hosts[0]) console.log(`[webblox] mirror fallback succeeded: ${host}`);
+        return true;
+      } catch (err) {
+        lastError = new Error(`${host}: ${err.message}`);
+      }
     }
   }
-  throw new Error(`${url}: ${lastError.message}`);
+  throw new Error(`${url}: all CDN mirrors failed; last error: ${lastError?.message ?? "unknown"}`);
 }
 
 async function findEngineRoot(dir) {
