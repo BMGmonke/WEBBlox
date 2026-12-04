@@ -563,11 +563,18 @@ function showLauncher() {
           try {
             const chunks = [];
             for (let i = 0; i < place.parts; i++) {
-              const part = await fetch(`/api/rbxl/${place.id}/${i}`);
-              if (!part.ok) throw new Error(`Missing part ${i + 1}`);
-              chunks.push(await part.blob());
+              const part = await fetch(`/api/rbxl/${place.id}/${i}`, { cache: "no-store" });
+              if (!part.ok) {
+                let reason = `HTTP ${part.status}`;
+                try { reason = (await part.json()).error || reason; } catch {}
+                throw new Error(`Part ${i + 1}/${place.parts}: ${reason}`);
+              }
+              const chunk = await part.blob();
+              if (!chunk.size) throw new Error(`Part ${i + 1} is empty.`);
+              chunks.push(chunk);
             }
             const blob = new Blob(chunks, { type: "application/octet-stream" });
+            if (blob.size !== place.size) throw new Error(`Reassembled size mismatch: ${blob.size} of ${place.size} bytes.`);
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url; a.download = place.name; a.click();
