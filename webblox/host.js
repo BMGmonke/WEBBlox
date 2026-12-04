@@ -453,10 +453,8 @@ async function searchGames(query) {
 }
 
 function play(placeId) {
-  // First offline-game milestone: all game selections launch the local baseplate.
-  // Keep the requested place id in the URL for the later offline-game library.
-  const url = new URL("offline-baseplate.html", ROOT);
-  url.searchParams.set("sourcePlaceId", placeId);
+  const url = new URL("index.html", ROOT);
+  url.searchParams.set("placeId", placeId);
   location.assign(url);
 }
 
@@ -626,6 +624,48 @@ async function loadRuntimeReport() {
   }
 }
 
+// Roblox does not send the original .rbxl file when a browser client joins.
+// This opt-in capture saves asset responses observed during the online session.
+function askForAssetCapture(placeId) {
+  return new Promise((resolve) => {
+    const shade = document.createElement("div");
+    shade.className = "session";
+    shade.innerHTML = `
+      <section aria-labelledby="capture-title">
+        <h1 id="capture-title">Capture your game's assets?</h1>
+        <p>WEBBlox will save avatar data and asset files Roblox sends while this game loads.</p>
+        <p><strong>This does not download the .rbxl map or make the experience playable offline.</strong></p>
+        <p class="error" role="status" aria-live="polite"></p>
+        <div class="actions">
+          <button type="button" class="secondary">Cancel</button>
+          <button type="button" class="capture-start">Tap to capture and join</button>
+        </div>
+      </section>`;
+    const panel = shade.querySelector("section");
+    const error = panel.querySelector(".error");
+    const [cancel, start] = panel.querySelectorAll("button");
+    cancel.addEventListener("click", () => { shade.remove(); location.assign(ROOT.href); });
+    start.addEventListener("click", async () => {
+      start.disabled = true;
+      error.textContent = "Preparing local capture folder…";
+      const captureId = crypto.randomUUID().replace(/-/g, "");
+      try {
+        const response = await fetch(`/api/offline-captures/${placeId}/${captureId}`, { method: "POST" });
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || `HTTP ${response.status}`);
+        const worker = navigator.serviceWorker.controller;
+        if (!worker) throw new Error("Capture worker is not ready; reload and try again.");
+        worker.postMessage({ type: "blox-capture-start", placeId, captureId });
+        shade.remove();
+        resolve();
+      } catch (err) {
+        error.textContent = `Capture could not start: ${err.message || err}`;
+        start.disabled = false;
+      }
+    });
+    document.body.append(shade);
+  });
+}
+
 async function boot() {
   if (!window.crossOriginIsolated) {
     throw new Error("This page is not cross-origin isolated, so the engine cannot use shared memory.");
@@ -637,6 +677,7 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
+  if (placeId === "94794449272305") await askForAssetCapture(placeId);
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");
