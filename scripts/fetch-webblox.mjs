@@ -102,7 +102,16 @@ async function restoreArchivedBuild(upload) {
     const engineRoot = await findEngineRoot(temp);
     if (!engineRoot) throw new Error("Archived ZIP did not contain WebClient.js");
     await cp(engineRoot, OUT, { recursive: true, force: true });
-    console.log("[webblox] restored complete archived engine files.");
+    for (const required of CORE) {
+      if ((await sizeOnDisk(join(OUT, required))) <= 0) {
+        throw new Error("Archived build is missing required file " + required);
+      }
+    }
+    const indexPath = join(OUT, "WebClient.fsindex.txt");
+    if ((await sizeOnDisk(indexPath)) < 0 && (await sizeOnDisk(join(OUT, "WebClient.metadata.json"))) < 0) {
+      throw new Error("Archived build contains neither WebClient.fsindex.txt nor WebClient.metadata.json.");
+    }
+    console.log("[webblox] restored complete archived engine files (including the archived filesystem index).");
   } finally {
     await rm(temp, { recursive: true, force: true });
     await rm(zip, { force: true });
@@ -137,7 +146,9 @@ async function pool(items, worker) {
 }
 
 async function main() {
-  const pinned = process.argv[2];
+  const args = process.argv.slice(2);
+  const fresh = args.includes("--fresh");
+  const pinned = args.find(arg => arg !== "--fresh");
   if (pinned !== undefined && !VERSION_RE.test(pinned)) {
     console.error(`[webblox] "${pinned}" is not a version-<16 hex> upload id`);
     process.exit(1);
@@ -156,8 +167,10 @@ async function main() {
   try {
     previous = JSON.parse(await readFile(VERSION_FILE, "utf8")).clientVersionUpload;
   } catch {}
-  if (previous !== upload) {
-    if (previous) console.log(`[webblox] replacing ${previous}`);
+  if (fresh || previous !== upload) {
+    console.log(fresh
+      ? "[webblox] fresh import requested; removing every previously downloaded engine file."
+      : previous ? `[webblox] replacing ${previous}` : "[webblox] preparing a clean engine directory.");
     await rm(OUT, { recursive: true, force: true });
   }
   await mkdir(OUT, { recursive: true });
