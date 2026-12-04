@@ -4,17 +4,11 @@ import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
-import { restoreParts } from "./scripts/webclient-bundle.mjs";
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
 const ROOT = import.meta.dir;
 const engineDir = resolve(ROOT, "webblox", "engine");
-
-await restoreParts();
-if (!(await Bun.file(resolve(engineDir, "runtime-capabilities.json")).exists())) {
-  await import("./scripts/inspect-webclient.mjs");
-}
 
 let importState = { running: false, exitCode: null as number | null, log: "" };
 
@@ -39,7 +33,7 @@ async function startImport() {
   importState = { running: true, exitCode: null, log: "[webblox] Fetching the official WebClient directly from Roblox CDN.\n" };
   void (async () => {
     try {
-      await runStep("node", [resolve(ROOT, "scripts", "fetch-webblox.mjs")], "Fetch CDN files and split bundle");
+      await runStep("node", [resolve(ROOT, "scripts", "fetch-webblox.mjs"), "--fresh"], "Fetch a fresh CDN client, resolve metadata, and split bundle");
       await runStep("git", ["add", "-f", "webblox/engine-parts"], "Stage captured client bundle");
       const check = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { cwd: ROOT });
       if (check.exitCode === 1) {
@@ -49,7 +43,7 @@ async function startImport() {
       } else {
         appendLog(new TextEncoder().encode("\n[webblox] Bundle unchanged; no new commit needed.\n"));
       }
-      await runStep("git", ["fetch", "origin", "main"], "Fetch latest GitHub history (local engine files are untouched)");
+      await runStep("git", ["fetch", "origin", "main"], "Fetch latest GitHub history");
       await runStep("git", ["rebase", "origin/main"], "Rebase local bundle commit onto GitHub");
       await runStep("git", ["push", "origin", "HEAD:main"], "Upload bundle to GitHub");
       importState.exitCode = 0;
