@@ -69,7 +69,7 @@ const server = createServer(async (req, res) => {
     if (!/^https?:$/.test(assetUrl.protocol) || !/(^|\\.)rbxcdn\\.com$/i.test(assetUrl.hostname) || assetUrl.username || assetUrl.password) {
       response = Response.json({ error: "Unsupported asset source" }, { status: 400 });
     } else {
-      const body = Buffer.from(await new Request("http://local", { method: "POST", body: Readable.toWeb(req) }).arrayBuffer());
+      const body = Buffer.from(await new Response(Readable.toWeb(req) as ReadableStream).arrayBuffer());
       if (!body.length || body.length > 90 * 1024 * 1024) {
         response = Response.json({ error: "Asset is empty or exceeds 90 MiB" }, { status: 413 });
       } else {
