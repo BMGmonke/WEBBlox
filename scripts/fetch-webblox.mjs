@@ -88,11 +88,13 @@ async function findEngineRoot(dir) {
 async function restoreArchivedBuild(upload) {
   console.log("[webblox] CDN metadata unavailable; checking the community WebClient build archive.");
   const release = await getJson(`https://api.github.com/repos/setup-rbxcdn/webclient-archive/releases/tags/webclient-${upload}`);
+  if (!String(release.body ?? "").includes("Archive status: **complete**")) throw new Error("The archived WebClient build is not marked complete.");
   const asset = release.assets?.find(item => item.name.endsWith(".zip"));
   if (!asset?.browser_download_url) throw new Error("No complete archived WebClient ZIP exists for " + upload);
   const temp = join(ROOT, ".webclient-archive-import");
   const zip = join(ROOT, ".webclient-archive-import.zip");
   await rm(temp, { recursive: true, force: true });
+  await rm(zip, { force: true });
   await mkdir(temp, { recursive: true });
   try {
     await download(asset.browser_download_url, zip, asset.size);
