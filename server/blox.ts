@@ -8,7 +8,7 @@ import { extname, normalize, resolve, sep } from "node:path";
 
 export const BLOX_PREFIX = "/blox/";
 
-const HOST_FILES: Record<string, true> = { "index.html": true, "host.js": true, "host.css": true, "sw.js": true };
+const HOST_FILES: Record<string, true> = { "index.html": true, "host.js": true, "host.css": true, "sw.js": true, "offline-baseplate.html": true };
 const MIME_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
