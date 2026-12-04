@@ -142,6 +142,23 @@ async function installBundledEngine() {
 
 await installBundledEngine();
 
+// Actual browser RBXL player: Rustudio Web runs its own WASM Luau, physics,
+// client/server simulation and WebGPU/WebGL2 renderer on a separate localhost port.
+const rustudioDir = resolve(ROOT, "webblox", "rustudio-web");
+try {
+  await stat(join(rustudioDir, "start.sh"));
+  const runtime = Bun.spawn(["bash", "start.sh"], {
+    cwd: rustudioDir,
+    env: { ...process.env, PORT: "8088", HOSTS: "127.0.0.1" },
+    stdin: "ignore", stdout: "inherit", stderr: "inherit"
+  });
+  console.log("[webblox] Rustudio Play runtime starting at http://127.0.0.1:8088/");
+  runtime.exited.then(code => console.warn(`[webblox] Rustudio Play runtime exited (${code}).`));
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  console.log("[webblox] Play runtime not installed. Run: bun run install:play-runtime");
+}
+
 wisp.options.hostname_whitelist = [/(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i];
 wisp.options.port_whitelist = [443];
 logging.set_level(logging.WARN);
@@ -168,6 +185,36 @@ const server = createServer(async (req, res) => {
       } catch {}
       places.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
       response = Response.json(places);
+    } else if (/^\\/api\\/rbxl\\/[a-f0-9]{32}\\/download$/.test(url.pathname) && req.method === "GET") {
+      const id = url.pathname.split("/")[3];
+      const dir = resolve(ROOT, "webblox", "place-parts", id);
+      const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            let total = 0;
+            for (let i = 0; i < meta.parts; i++) {
+              const path = join(dir, `part-${String(i + 1).padStart(5, "0")}.bin`);
+              const info = await stat(path);
+              const expected = Math.min(meta.partBytes, meta.size - i * meta.partBytes);
+              if (info.size !== expected) throw new Error(`RBXL part ${i + 1} is incomplete.`);
+              for await (const chunk of Bun.file(path).stream()) {
+                total += chunk.byteLength;
+                controller.enqueue(chunk);
+              }
+            }
+            if (total !== meta.size) throw new Error("Reassembled RBXL size mismatch.");
+            controller.close();
+          } catch (error) { controller.error(error); }
+        }
+      });
+      const filename = String(meta.name || "place.rbxl").replace(/[\\r\\n"]/g, "_");
+      response = new Response(body, { headers: {
+        "content-type": "application/octet-stream",
+        "content-length": String(meta.size),
+        "content-disposition": `attachment; filename="${filename}"`,
+        "cache-control": "no-store"
+      } });
     } else if (url.pathname === "/api/rbxl" && req.method === "POST") {
       const bodyChunks: Buffer[] = [];
       for await (const chunk of req) bodyChunks.push(Buffer.from(chunk));
