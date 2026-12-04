@@ -14,6 +14,14 @@ const PINNED_FLAGS = new URL("engine/PinnedFlags.json", SCOPE).href;
 const FLAGS_URL = /^https:\/\/clientsettingscdn\.roblox\.com\/v2\/settings\/application\/WebClientApp(?:\/bucket\/[^?#]*)?(?:[?#]|$)/;
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 const RELAY_TIMEOUT_MS = 120_000;
+let activeCapture = null;
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "blox-capture-start" &&
+      event.data.placeId === "94794449272305" &&
+      /^[a-f0-9]{32}$/.test(event.data.captureId || "")) {
+    activeCapture = { placeId: event.data.placeId, captureId: event.data.captureId };
+  }
+});
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -25,12 +33,11 @@ self.addEventListener("fetch", (event) => {
 });
 
 
-async function cacheAvatarAsset(requestUrl, response) {
-  if (response.status !== 200) return;
+async function cacheAvatarAsset(requestUrl, response, capture) {
+  if (!capture || response.status !== 200) return;
   const url = new URL(requestUrl);
   const host = url.hostname.toLowerCase();
   const relevantHost = host === "avatar.roblox.com" ||
-    host === "thumbnails.roblox.com" ||
     host === "assetdelivery.roblox.com" ||
     host.endsWith(".rbxcdn.com");
   if (!relevantHost) return;
@@ -41,7 +48,7 @@ async function cacheAvatarAsset(requestUrl, response) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestUrl));
   const key = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
   try {
-    await fetch(new URL(`/api/offline-assets/${key}`, self.location.origin), {
+    await fetch(new URL(`/api/offline-captures/${capture.placeId}/${capture.captureId}/${key}`, self.location.origin), {
       method: "PUT",
       headers: { "content-type": type, "x-asset-url": requestUrl },
       body: bytes
@@ -75,8 +82,8 @@ async function crossOrigin(request, clientId) {
       headers: [...request.headers],
       body,
     });
-    if (request.method === "GET" && result.status === 200) {
-      await cacheAvatarAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }));
+    if (request.method === "GET" && result.status === 200 && activeCapture) {
+      await cacheAvatarAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }), activeCapture);
     }
     return reply(result.status, result.statusText, result.headers, result.body);
   } catch (error) {
