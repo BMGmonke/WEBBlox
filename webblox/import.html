@@ -18,11 +18,11 @@ small{color:#98a5b6}
 </head>
 <body><main>
 <h1>WEBBlox Local Importer</h1>
-<p>Import the Roblox WebClient into this repository. The localhost server downloads it and saves every file under <code>webblox/engine/</code>. The player then serves those files locally; it does not fetch engine assets from the CDN in the browser.</p>
+<p>Import the Roblox WebClient into this repository. The localhost server downloads it, packages the engine into exactly three GitHub-safe parts under <code>webblox/engine-parts/</code>, and keeps a local restored copy for playback. A fresh checkout automatically reassembles the parts before serving the player.</p>
 <button id="import">Import WebClient from CDN</button><a href="/blox/">Open WEBBlox</a>
 <div id="status">Ready. Start the import when you have an internet connection.</div>
 <pre id="log">Waiting for import…</pre>
-<small>After a successful import, the engine folder is ready to include in your GitHub repository. Large files may require Git LFS.</small>
+<small>After import, commit <code>webblox/engine-parts/</code>. Each of its three binary parts is kept below 95 MiB. WEBBlox rebuilds the original engine automatically on startup.</small>
 </main>
 <script>
 const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");
