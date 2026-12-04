@@ -1,12 +1,21 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #18191c; color: #fff; font: 15px system-ui, sans-serif; }
+html, body { width: 100%; height: 100%; min-height: 100dvh; overflow: hidden; background: #18191c; color: #fff; font: 15px system-ui, sans-serif; overscroll-behavior: none; }
 
 /* Off-screen: the engine focuses these to get IME and mobile keyboard input. */
 #input-container { position: absolute; top: 0; left: -1000px; z-index: -1; }
 #input-input, #input-textarea { display: none; border: 0; outline: 0; background: transparent; resize: none; }
 
-#canvas { display: block; width: 100vw; height: 100vh; background: #000; outline: none; touch-action: none; }
+#canvas { display: block; position: fixed; inset: 0; width: 100dvw; height: 100dvh; background: #000; outline: none; touch-action: none; }
 #canvas.tab-lock-contended { filter: blur(4px); }
+
+#account-menu { display: none; }
+body:has(.launcher) #account-menu {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: min(94vw, 760px); margin: 18px auto 0; padding: 12px 14px;
+  border: 1px solid #34363b; border-radius: 10px; background: #202226; color: #c9cbd1;
+  font-size: 13px;
+}
+#account-menu a { flex: 0 0 auto; color: #fff; background: #335fff; border-radius: 7px; padding: 8px 11px; text-decoration: none; font-weight: 650; }
 
 #loading-overlay {
   position: fixed; inset: 0; display: grid; place-items: center;
@@ -38,7 +47,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #18191c; c
   padding: 9px 16px; border: 0; border-radius: 8px; background: #335fff; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
 }
 #loading-cancel {
-  position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 36px; height: 36px; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 22px; line-height: 1; cursor: pointer;
 }
 #loading-overlay.loading-failed #loading-cancel { display: none; }
@@ -60,11 +69,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #18191c; c
 
 /* No place to join yet: search Roblox or paste a game link. */
 #loading-overlay[hidden], body:has(.launcher) #canvas { display: none; }
-body:has(.launcher) { overflow: auto; }
-.launcher { width: min(94vw, 760px); margin: 0 auto; padding: 32px 0; }
+body:has(.launcher) { overflow: auto; min-height: 100dvh; }
+.launcher { width: min(94vw, 760px); margin: 0 auto; padding: 20px 0 max(32px, env(safe-area-inset-bottom)); }
 .launcher form { display: flex; gap: 8px; }
 .launcher input {
-  flex: 1; padding: 9px 11px; border: 1px solid #444; border-radius: 8px; background: #232527; color: #fff; font: inherit;
+  flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #444; border-radius: 8px; background: #232527; color: #fff; font: inherit;
 }
 .launcher form button {
   padding: 9px 16px; border: 0; border-radius: 8px; background: #335fff; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
@@ -78,3 +87,8 @@ body:has(.launcher) { overflow: auto; }
 .launcher-games .name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .launcher-games .meta { overflow: hidden; color: #999; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .launcher-games button:hover img, .launcher-games button:focus-visible img { outline: 2px solid #335fff; }
+
+@media (max-width: 480px) {
+  #account-menu { align-items: flex-start; flex-direction: column; }
+  #account-menu a { align-self: stretch; text-align: center; }
+}
