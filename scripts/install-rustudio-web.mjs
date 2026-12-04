@@ -61,25 +61,6 @@ try {
     dest.write_bytes(data)
 `;
   const patchedExtract = `    dest = root.joinpath(*parts)
-    parents = []
-    parent = dest.parent
-    while parent != root and root in parent.parents:
-        parents.append(parent)
-        parent = parent.parent
-    for directory in reversed(parents):
-        if directory.exists() and not directory.is_dir():
-            directory.unlink()
-        directory.mkdir(exist_ok=True)
-    if dest.exists() and dest.is_dir():
-        print(f"  skipping file/directory collision: {rel_name}", flush=True)
-        return
-    dest.write_bytes(data)
-`;
-  const oldExtract = `    dest = root.joinpath(*parts)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(data)
-`;
-  const patchedExtract = `    dest = root.joinpath(*parts)
     # Some Roblox ZIPs contain a file and a directory with the same path.
     # Make the extraction root and every parent explicitly, replacing only
     # conflicting file ancestors; skip a file when its path is already a directory.
@@ -112,13 +93,13 @@ try {
   // Keep that fallback available even if content-avatar.zip omits rig assets.
   const avatarFallbackMarker = "# WEBBLOX_DEFAULT_R6_R15_FALLBACK";
   if (!extractor.includes(avatarFallbackMarker)) {
-    const avatarFunction = "def bundle_avatar_assets() -> None:\\n";
+    const avatarFunction = "def bundle_avatar_assets() -> None:\n";
     if (!extractor.includes(avatarFunction)) {
       throw new Error("Rustudio avatar bundler layout changed; refusing to install without checking its fallback.");
     }
     extractor = extractor.replace(
       avatarFunction,
-      avatarFunction + "    " + avatarFallbackMarker + "\\n"
+      avatarFunction + "    " + avatarFallbackMarker + "\n"
     );
     await writeFile(extractorPath, extractor);
   }
