@@ -11,6 +11,7 @@
 // gets a gzip copy beside it, which the server sends to browsers that accept it.
 
 import { createReadStream, createWriteStream } from "node:fs";
+import { spawn } from "node:child_process";
 import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -108,7 +109,6 @@ async function restoreArchivedBuild(upload) {
 
 function runCommand(command, args) {
   return new Promise((resolvePromise, reject) => {
-    const { spawn } = require("node:child_process");
     const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
     child.once("error", reject);
     child.once("exit", code => code === 0 ? resolvePromise() : reject(new Error(`${command} exited ${code}`)));
