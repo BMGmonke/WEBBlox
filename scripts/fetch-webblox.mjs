@@ -213,6 +213,9 @@ async function main() {
     JSON.stringify({ engine: upload, pinnedAt, applicationSettings: flags.applicationSettings }));
   console.log(`[webblox] pinned ${Object.keys(flags.applicationSettings).length} flags`);
 
+  // Inspect the actual downloaded JS/WASM before bundling it for GitHub.
+  await runCommand(process.execPath, [join(ROOT, "scripts", "inspect-webclient.mjs")]);
+
   await writeFile(VERSION_FILE, `${JSON.stringify({ ...record, complete: true, fetchedAt: pinnedAt }, null, 2)}\n`);
   console.log(`[webblox] download complete: ${OUT}`);
   await pack();
