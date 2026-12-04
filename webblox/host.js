@@ -482,18 +482,100 @@ function showLauncher() {
   document.getElementById("loading-overlay").hidden = true;
   const launcher = document.createElement("main");
   launcher.className = "launcher";
+  const launcherStyle = document.createElement("style");
+  launcherStyle.textContent = `
+    .launcher-tabs{display:flex;gap:8px;margin:0 0 16px}
+    .launcher-tabs .tab{border:1px solid #3b4658;border-radius:9px;padding:10px 15px;background:#202936;color:#dce6f5;font:600 14px system-ui}
+    .launcher-tabs .tab.active{background:#315b91;border-color:#568bd0;color:white}
+    .launcher-panel[hidden]{display:none}
+    .offline-note{color:#aebbd0;font:13px/1.5 system-ui;max-width:720px}
+    .offline-captures details{margin-top:10px}
+    .offline-captures a{color:#9bc5ff;overflow-wrap:anywhere}
+    .offline-captures .meta{display:block;color:#aebbd0;font-size:12px;margin-top:4px}
+    .refresh-offline{margin-top:12px;padding:9px 13px}
+  `;
+  document.head.append(launcherStyle);
   launcher.innerHTML = `
-    <form role="search">
-      <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
-      <button type="submit">Search</button>
-    </form>
-    <p class="launcher-status" role="status"></p>
-    <ul class="launcher-games"></ul>`;
+    <nav class="launcher-tabs" aria-label="WEBBlox sections">
+      <button type="button" class="tab active" data-tab="search" aria-selected="true">Search games</button>
+      <button type="button" class="tab" data-tab="offline" aria-selected="false">Offline</button>
+    </nav>
+    <section class="launcher-panel" data-panel="search">
+      <form role="search">
+        <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
+        <button type="submit">Search</button>
+      </form>
+      <p class="launcher-status" role="status"></p>
+      <ul class="launcher-games"></ul>
+    </section>
+    <section class="launcher-panel" data-panel="offline" hidden>
+      <p class="launcher-status offline-status" role="status">Reading local captures…</p>
+      <ul class="launcher-games offline-captures"></ul>
+      <p class="offline-note">Captured files are stored on this device. Asset captures are not complete .rbxl maps and cannot yet run as offline Roblox experiences.</p>
+      <button type="button" class="refresh-offline">Refresh captures</button>
+    </section>`;
   const form = launcher.querySelector("form");
-  const input = launcher.querySelector("input");
-  const status = launcher.querySelector(".launcher-status");
-  const list = launcher.querySelector(".launcher-games");
+  const input = launcher.querySelector('input[type="search"]');
+  const status = launcher.querySelector(".launcher-panel[data-panel='search'] .launcher-status");
+  const list = launcher.querySelector(".launcher-panel[data-panel='search'] .launcher-games");
+  const offlineStatus = launcher.querySelector(".offline-status");
+  const offlineList = launcher.querySelector(".offline-captures");
   let search = 0;
+  async function loadOfflineCaptures() {
+    offlineStatus.textContent = "Reading local captures…";
+    offlineList.replaceChildren();
+    try {
+      const response = await fetch("/api/offline-captures", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const captures = await response.json();
+      if (!captures.length) {
+        offlineStatus.textContent = "No captured games yet. Join your target game and approve asset capture first.";
+        return;
+      }
+      offlineStatus.textContent = `${captures.length} local capture session(s)`;
+      for (const capture of captures) {
+        const item = document.createElement("li");
+        const heading = document.createElement("strong");
+        heading.textContent = `Place ${capture.placeId}`;
+        const detail = document.createElement("span");
+        detail.className = "meta";
+        detail.textContent = `${capture.assetCount} asset file(s) · ${new Date(capture.startedAt).toLocaleString()}`;
+        const files = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Read captured files";
+        const fileList = document.createElement("ul");
+        for (const asset of capture.assets) {
+          const row = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = asset.url;
+          link.textContent = `${asset.key.slice(0, 12)}… · ${asset.contentType} · ${asset.bytes.toLocaleString()} bytes`;
+          link.download = "";
+          row.append(link);
+          fileList.append(row);
+        }
+        files.append(summary, fileList);
+        item.append(heading, detail, files);
+        offlineList.append(item);
+      }
+    } catch (error) {
+      offlineStatus.textContent = `Couldn't read local captures: ${error.message || error}`;
+    }
+  }
+  launcher.querySelectorAll(".launcher-tabs .tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const selected = tab.dataset.tab;
+      launcher.querySelectorAll(".launcher-tabs .tab").forEach((button) => {
+        const active = button === tab;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+      });
+      launcher.querySelectorAll(".launcher-panel").forEach((panel) => {
+        panel.hidden = panel.dataset.panel !== selected;
+      });
+      if (selected === "offline") loadOfflineCaptures();
+    });
+  });
+  launcher.querySelector(".refresh-offline").addEventListener("click", loadOfflineCaptures);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const place = placeFromInput(input.value);
