@@ -185,7 +185,7 @@ const server = createServer(async (req, res) => {
       } catch {}
       places.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
       response = Response.json(places);
-    } else if (/^\\/api\\/rbxl\\/[a-f0-9]{32}\\/download$/.test(url.pathname) && req.method === "GET") {
+    } else if (/^\/api\/rbxl\/[a-f0-9]{32}\\/download$/.test(url.pathname) && req.method === "GET") {
       const id = url.pathname.split("/")[3];
       const dir = resolve(ROOT, "webblox", "place-parts", id);
       const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
@@ -208,7 +208,7 @@ const server = createServer(async (req, res) => {
           } catch (error) { controller.error(error); }
         }
       });
-      const filename = String(meta.name || "place.rbxl").replace(/[\\r\\n"]/g, "_");
+      const filename = String(meta.name || "place.rbxl").replace(/[\r\n"]/g, "_");
       response = new Response(body, { headers: {
         "content-type": "application/octet-stream",
         "content-length": String(meta.size),
