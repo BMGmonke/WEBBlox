@@ -10,5 +10,5 @@ path = "src/main.rs"
 
 [dependencies]
 rbx_binary = { git = "https://github.com/rojo-rbx/rbx-dom.git", rev = "3cc6d4bbd5adf27eb9d508741878248873bff2c7" }
-rbx_dom_weak = { git = "https://github.com/rojo-rbx/rbx-dom.git", branch = "master" }
+rbx_dom_weak = { git = "https://github.com/rojo-rbx/rbx-dom.git", rev = "3cc6d4bbd5adf27eb9d508741878248873bff2c7" }
 serde_json = "1"
