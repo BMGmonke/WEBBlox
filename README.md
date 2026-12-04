@@ -169,15 +169,30 @@ bun run typecheck
   [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop.
 
 
-## Deploy online
+## Deploy online with PortWarp
 
-This repository includes a GitHub Pages launcher and a Render backend definition.
+The GitHub Pages site is only the launcher. The WEBBlox backend runs on your
+own device and is exposed through your PortWarp HTTP tunnel.
 
-1. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The `Deploy WEBBlox Pages launcher` workflow publishes the root `index.html` on every push to `main`.
-2. In [Render](https://render.com), choose **New → Blueprint**, connect `BMGmonke/WEBBlox`, and deploy the Blueprint from `render.yaml`. It builds the Docker image and fetches the current Roblox WebClientApp engine from Roblox's CDN during the build. The first build may take a while.
-3. When Render finishes, copy the service's HTTPS `onrender.com` URL.
-4. Open the GitHub Pages site, paste that backend URL into **Backend URL**, then press **Open WEBBlox**. The actual game client opens directly on the backend in a separate tab.
+1. Configure the PortWarp tunnel to forward HTTP traffic to local port
+   `8089` (the tunnel's public HTTPS address is
+   `https://qs8agbx8.free.tryportwarp.cc`).
+2. On the device running WEBBlox, run:
 
-The free Render service sleeps after 15 minutes without traffic and can take about a minute to wake. Its filesystem is ephemeral, but the engine is included in the built Docker image, so it does not need to be downloaded again just because the service sleeps. Render free services have usage and availability limits; see [Render's free-instance notes](https://render.com/docs/free).
+   ```sh
+   bun install
+   bun run fetch:webblox
+   PORT=8089 bun start
+   ```
 
-Do not put Roblox passwords or session cookies into the Pages launcher or Render settings. The launcher only needs the public backend URL.
+   Keep this process running while using WEBBlox.
+3. Open the GitHub Pages launcher. Its Backend URL is prefilled with
+   `https://qs8agbx8.free.tryportwarp.cc`. Press **Open WEBBlox**.
+
+The host page connects to Wisp at
+`wss://qs8agbx8.free.tryportwarp.cc/wisp/` on the same public hostname.
+The tunnel must pass WebSocket upgrades as well as ordinary HTTP requests.
+If the backend device or tunnel stops, WEBBlox becomes unavailable.
+
+Do not enter Roblox passwords or session cookies into the Pages launcher or
+PortWarp dashboard. The launcher only needs the public backend URL.
