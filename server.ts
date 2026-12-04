@@ -220,6 +220,8 @@ const server = createServer(async (req, res) => {
       const scenePath = join(dir, "scene.json");
       try {
         const cached = await readFile(scenePath, "utf8");
+        const cachedData = JSON.parse(cached);
+        if (cachedData.format !== "webblox-rbxl-dom-v2") throw new Error("Stale scene cache");
         response = new Response(cached, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
       } catch {
         if (!Number.isSafeInteger(meta.parts) || meta.parts < 1 || meta.parts > 10000 ||
