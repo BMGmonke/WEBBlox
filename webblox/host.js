@@ -577,8 +577,8 @@ function installRuntimeEnhancements() {
 
 async function loadRuntimeReport() {
   try {
-    const response = await fetch(\`${ENGINE_BASE}/runtime-capabilities.json\`, { cache: "no-store" });
-    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    const response = await fetch(`${ENGINE_BASE}/runtime-capabilities.json`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const report = await response.json();
     window.__WEBBLOX_RUNTIME_REPORT__ = report;
     console.info("[blox] downloaded-client runtime report:", report);
