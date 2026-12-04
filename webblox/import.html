@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>WEBBlox Local Importer</title>
+<title>WEBBlox CDN Importer</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10131a;color:#f3f5f8}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
@@ -17,24 +17,24 @@ small{color:#98a5b6}
 </style>
 </head>
 <body><main>
-<h1>WEBBlox Local Importer</h1>
-<p>Import the Roblox WebClient into this repository. The localhost server downloads it, packages the engine into exactly three GitHub-safe parts under <code>webblox/engine-parts/</code>, and keeps a local restored copy for playback. A fresh checkout automatically reassembles the parts before serving the player.</p>
-<button id="import">Import WebClient from CDN</button><a href="/blox/">Open WEBBlox</a>
-<div id="status">Ready. Start the import when you have an internet connection.</div>
-<pre id="log">Waiting for import…</pre>
-<small>After import, commit <code>webblox/engine-parts/</code>. Each of its three binary parts is kept below 95 MiB. WEBBlox rebuilds the original engine automatically on startup.</small>
+<h1>WEBBlox CDN Importer</h1>
+<p>One click: fetch the official Roblox WebClient and its content directly from Roblox's CDN, split the bundle into three GitHub-safe parts, commit it, and push it to <code>BMGmonke/WEBBlox</code>. No browser capture, localhost download source, or manual Git commands.</p>
+<button id="import">Fetch CDN + Upload to GitHub</button><a href="/blox/">Open WEBBlox</a>
+<div id="status">Ready. Press the button to fetch and publish the client.</div>
+<pre id="log">Waiting…</pre>
+<small>The importer uses the Git credentials configured for this local WEBBlox checkout. Your original downloaded engine remains in <code>webblox/engine/</code>.</small>
 </main>
 <script>
 const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");
 let polling=false;
 async function refresh(){
  const r=await fetch("/api/import-status",{cache:"no-store"});const s=await r.json();
- status.textContent=s.running?"Downloading WebClient…":s.exitCode===0?"Import complete — engine saved locally.":s.exitCode!==null?"Import failed. See log below.":"Ready to import.";
- log.textContent=s.log||"Waiting for import…";log.scrollTop=log.scrollHeight;
+ status.textContent=s.running?"Fetching CDN, packaging, and uploading…":s.exitCode===0?"Complete — WebClient uploaded to GitHub.":s.exitCode!==null?"Import/upload failed. See log below.":"Ready to fetch.";
+ log.textContent=s.log||"Waiting…";log.scrollTop=log.scrollHeight;
  button.disabled=s.running;return s.running;
 }
 button.addEventListener("click",async()=>{
- button.disabled=true;status.textContent="Starting import…";
+ button.disabled=true;status.textContent="Starting CDN import…";
  const r=await fetch("/api/import",{method:"POST"});const s=await r.json();
  if(!r.ok){status.textContent="An import is already running.";button.disabled=false;return;}
  await refresh();
