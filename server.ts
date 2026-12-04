@@ -169,7 +169,9 @@ const server = createServer(async (req, res) => {
       places.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
       response = Response.json(places);
     } else if (url.pathname === "/api/rbxl" && req.method === "POST") {
-      const body = await new Response(req).json() as any;
+      const bodyChunks: Buffer[] = [];
+      for await (const chunk of req) bodyChunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(bodyChunks).toString("utf8")) as any;
       if (typeof body.name !== "string" || !body.name.toLowerCase().endsWith(".rbxl") ||
           !Number.isSafeInteger(body.size) || body.size < 1 ||
           !Number.isSafeInteger(body.parts) || body.parts < 1 || body.parts > 10000) {
