@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Install Rustudio Web as a separately licensed local runtime.
 import { createWriteStream, createReadStream } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, stat, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,38 @@ try {
   await run("tar", ["--no-same-owner", "--strip-components=1", "-xzf", archive, "-C", extracted]);
   await stat(join(extracted, "dist", "index.html"));
   await stat(join(extracted, "scripts", "serve-web.mjs"));
+
+  // Patch Rustudio's ZIP extractor: Roblox Studio packages can contain
+  // conflicting file/directory paths. Replace file ancestors with directories
+  // and skip a file entry if earlier entries already created it as a directory.
+  const extractorPath = join(extracted, "scripts", "build-web-bundle.py");
+  let extractor = await readFile(extractorPath, "utf8");
+  const oldExtract = `    dest = root.joinpath(*parts)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+`;
+  const patchedExtract = `    dest = root.joinpath(*parts)
+    parents = []
+    parent = dest.parent
+    while parent != root and root in parent.parents:
+        parents.append(parent)
+        parent = parent.parent
+    for directory in reversed(parents):
+        if directory.exists() and not directory.is_dir():
+            directory.unlink()
+        directory.mkdir(exist_ok=True)
+    if dest.exists() and dest.is_dir():
+        print(f"  skipping file/directory collision: {rel_name}", flush=True)
+        return
+    dest.write_bytes(data)
+`;
+  if (extractor.includes(oldExtract)) {
+    extractor = extractor.replace(oldExtract, patchedExtract);
+    await writeFile(extractorPath, extractor);
+    console.log("[webblox] patched Rustudio Studio-pack ZIP extraction conflicts.");
+  } else if (!extractor.includes("skipping file/directory collision:")) {
+    throw new Error("Rustudio ZIP extractor layout changed; refusing to install without the collision fix.");
+  }
 
   try { await stat(join(extracted, "start.sh")); }
   catch {
