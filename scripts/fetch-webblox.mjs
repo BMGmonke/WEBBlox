@@ -106,7 +106,7 @@ function parseFsindex(data) {
     const prefixText = bytes.subarray(pos, t1).toString("ascii");
     const suffix = bytes.subarray(t1 + 1, t2);
     const sizeText = bytes.subarray(t2 + 1, nl).toString("ascii");
-    if (!/^\d+$/.test(prefixText) || !/^\\d+$/.test(sizeText)) throw new Error("malformed WebClient.fsindex.txt");
+    if (!/^\d+$/.test(prefixText) || !/^\d+$/.test(sizeText)) throw new Error("malformed WebClient.fsindex.txt");
     const prefixLength = Number(prefixText);
     if (prefixLength > previous.length) throw new Error("invalid fsindex path prefix");
     const full = Buffer.concat([previous.subarray(0, prefixLength), suffix]);
