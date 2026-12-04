@@ -41,7 +41,7 @@ async function cacheAvatarAsset(requestUrl, response) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestUrl));
   const key = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
   try {
-    await fetch(new URL(`api/offline-assets/${key}`, SCOPE), {
+    await fetch(new URL(`/api/offline-assets/${key}`, self.location.origin), {
       method: "PUT",
       headers: { "content-type": type, "x-asset-url": requestUrl },
       body: bytes
