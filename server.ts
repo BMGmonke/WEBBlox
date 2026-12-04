@@ -289,8 +289,6 @@ const server = createServer(async (req, res) => {
           } catch { response = new Response("Luau runtime file not found. Run bun install first.", { status: 404 }); }
         }
       }
-    } else if (url.pathname === "/place-player") {
-      response = new Response(Bun.file(resolve(ROOT, "webblox", "place-player.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/api/offline-captures" && req.method === "GET") {
