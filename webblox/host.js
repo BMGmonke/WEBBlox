@@ -541,6 +541,40 @@ function loadScript(src) {
   });
 }
 
+// Browser-side enhancements applied before the official WebClient starts.
+function installRuntimeEnhancements() {
+  const style = document.createElement("style");
+  style.textContent = [
+    "html, body { width:100%; height:100%; margin:0; overflow:hidden; }",
+    "canvas { max-width:100vw; max-height:100vh; }",
+    "#webblox-fullscreen { position:fixed; z-index:2147483647; right:12px; top:12px; padding:9px 13px; border:1px solid #777; border-radius:8px; color:white; background:#20242b; font:14px system-ui; opacity:.82; }"
+  ].join("\n");
+  document.head.append(style);
+  const button = document.createElement("button");
+  button.id = "webblox-fullscreen";
+  button.type = "button";
+  button.textContent = "Fullscreen";
+  button.addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (error) { console.warn("[blox] fullscreen unavailable:", error); }
+  });
+  document.body.append(button);
+  document.addEventListener("fullscreenchange", () => {
+    button.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+  });
+  window.__WEBBLOX_CAPABILITIES__ = {
+    webgpuAvailable: !!navigator.gpu,
+    sharedMemoryAvailable: window.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined",
+    hardwareConcurrency: navigator.hardwareConcurrency || 1,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    screenWidth: window.screen?.width || window.innerWidth,
+    screenHeight: window.screen?.height || window.innerHeight
+  };
+  console.info("[blox] runtime capabilities:", window.__WEBBLOX_CAPABILITIES__);
+}
+
 async function boot() {
   if (!window.crossOriginIsolated) {
     throw new Error("This page is not cross-origin isolated, so the engine cannot use shared memory.");
@@ -555,6 +589,7 @@ async function boot() {
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");
+  installRuntimeEnhancements();
   // What Roblox's WasmLoader.js leaves behind for WasmPlayer.js. channel null
   // keeps the engine on the production flags and channel.
   window.__wasmLoaderContext = { engineBase: ENGINE_BASE, channel: null, server: "prod" };
