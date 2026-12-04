@@ -217,7 +217,7 @@ const server = createServer(async (req, res) => {
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 15 * 1024 * 1024) throw new Error("Offline asset exceeds 15 MiB.");
+        if (size > 64 * 1024 * 1024) throw new Error("Offline asset exceeds 64 MiB.");
         chunks.push(Buffer.from(chunk));
       }
       if (!size) throw new Error("Empty offline asset.");
