@@ -66,7 +66,7 @@ flowchart LR
 | `webblox/index.html`, `host.css` | Host page. Every DOM id in it is looked up by `WasmPlayer.js`; keep them. |
 | `webblox/host.js` | Relay (sw → epoxy → Wisp), cookie jar, session, launcher, engine boot. |
 | `webblox/sw.js` | Service worker scoped to `/blox/` that hands cross-origin requests to the page. |
-| `server/blox.ts` | `createBloxHandler(paths)`: serves `/blox/*` with the isolation headers, sends the gzip copy of `WebClient.wasm`, falls back to Roblox's CDN for engine files missing on disk. |
+| `server/blox.ts` | `createBloxHandler(paths)`: serves `/blox/*` with the isolation headers and serves engine files only from the local `webblox/engine/` bundle (no browser-to-CDN fallback). |
 | `server.ts` | Standalone server: `/blox/` plus a Wisp server at `/wisp/` limited to Roblox hosts on port 443. |
 | `scripts/fetch-webblox.mjs` | Downloads the engine from `setup.rbxcdn.com` (resumable, size-checked). |
 | `integrations/scramjet/` | Optional: a Scramjet 2 frame plugin that turns Play on roblox.com into `/blox/`. |
