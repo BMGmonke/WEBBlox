@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
+import { pack } from "./webclient-bundle.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "webblox", "engine");
@@ -157,7 +158,8 @@ async function main() {
   console.log(`[webblox] pinned ${Object.keys(flags.applicationSettings).length} flags`);
 
   await writeFile(VERSION_FILE, `${JSON.stringify({ ...record, complete: true, fetchedAt: pinnedAt }, null, 2)}\n`);
-  console.log(`[webblox] done: ${OUT}`);
+  console.log(`[webblox] download complete: ${OUT}`);
+  await pack();
 }
 
 main().catch(err => {
