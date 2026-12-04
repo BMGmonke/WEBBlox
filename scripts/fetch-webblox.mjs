@@ -11,7 +11,7 @@
 // gets a gzip copy beside it, which the server sends to browsers that accept it.
 
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -91,6 +91,64 @@ async function pool(items, worker) {
   return failures;
 }
 
+async function findNamedFile(dir, name) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isFile() && entry.name === name) return path;
+    if (entry.isDirectory() && !entry.name.startsWith(".")) {
+      const found = await findNamedFile(path, name);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+// Older WebClient builds disappear from setup.rbxcdn.com. The community
+// archive stores exact builds as GitHub release ZIP assets.
+async function fetchArchivedBuild(upload) {
+  const tag = `webclient-${upload}`;
+  const api = `https://api.github.com/repos/setup-rbxcdn/webclient-archive/releases/tags/${tag}`;
+  console.log(`[webblox] CDN unavailable; checking archived release ${tag}`);
+  const response = await fetch(api, {
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "WEBBlox-engine-fetcher"
+    }
+  });
+  if (!response.ok) throw new Error(`archive release ${tag}: GitHub API HTTP ${response.status}`);
+  const release = await response.json();
+  const asset = (release.assets ?? []).find(item =>
+    item.name?.endsWith(".zip") && item.name.includes(upload)
+  );
+  if (!asset) throw new Error(`archive release ${tag} has no matching engine ZIP`);
+
+  const archivePath = join(OUT, ".webclient-archive.zip");
+  const tempDir = join(OUT, ".webclient-archive-extract");
+  await download(asset.browser_download_url, archivePath, asset.size);
+  await rm(tempDir, { recursive: true, force: true });
+  await mkdir(tempDir, { recursive: true });
+
+  const unzip = Bun.spawn(["unzip", "-oq", archivePath, "-d", tempDir], {
+    stdout: "ignore",
+    stderr: "pipe"
+  });
+  const unzipCode = await unzip.exited;
+  if (unzipCode !== 0) {
+    const error = await new Response(unzip.stderr).text();
+    throw new Error(`could not extract archive (unzip exit ${unzipCode}): ${error.trim()}`);
+  }
+
+  const metadataPath = await findNamedFile(tempDir, "WebClient.metadata.json");
+  if (!metadataPath) throw new Error("archived ZIP does not contain WebClient.metadata.json");
+  const engineDir = dirname(metadataPath);
+  for (const entry of await readdir(engineDir, { withFileTypes: true })) {
+    await cp(join(engineDir, entry.name), join(OUT, entry.name), { recursive: true, force: true });
+  }
+  await rm(tempDir, { recursive: true, force: true });
+  await rm(archivePath, { force: true });
+  console.log(`[webblox] restored engine ${upload} from GitHub archive`);
+}
+
 async function main() {
   const pinned = process.argv[2];
   if (pinned !== undefined && !VERSION_RE.test(pinned)) {
@@ -119,9 +177,14 @@ async function main() {
   const record = { clientVersionUpload: upload, version: live?.version ?? null, source: base, complete: false };
   await writeFile(VERSION_FILE, `${JSON.stringify(record, null, 2)}\n`);
 
-  for (const name of CORE) {
-    const fetched = await download(`${base}/${name}`, join(OUT, name));
-    console.log(`[webblox] ${fetched ? "fetched" : "kept"} ${name}`);
+  try {
+    for (const name of CORE) {
+      const fetched = await download(`${base}/${name}`, join(OUT, name));
+      console.log(`[webblox] ${fetched ? "fetched" : "kept"} ${name}`);
+    }
+  } catch (cdnError) {
+    console.warn(`[webblox] official CDN failed: ${cdnError.message}`);
+    await fetchArchivedBuild(upload);
   }
   for (const name of GZIP) {
     const path = join(OUT, name);
