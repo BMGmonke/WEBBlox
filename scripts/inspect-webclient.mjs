@@ -15,11 +15,11 @@ if (wasm.length < 8 || wasm.subarray(0, 4).toString("hex") !== "0061736d") {
 }
 
 const markers = {
-  pthreadRuntime: /\\bPThread\\b/.test(js),
+  pthreadRuntime: /\bPThread\b/.test(js),
   pthreadCreate: /pthread_create|_pthread_create|pthreadCreate/i.test(js),
   sharedArrayBuffer: /SharedArrayBuffer/.test(js),
   workerPool: /PTHREAD_POOL_SIZE|pthreadPool|allocateUnusedWorker|unusedWorkers/i.test(js),
-  webgpuRuntime: /WebGPU|webgpu|navigator\\.gpu/i.test(js),
+  webgpuRuntime: /WebGPU|webgpu|navigator\.gpu/i.test(js),
 };
 
 let imports = [];
@@ -47,7 +47,7 @@ const report = {
     ? "Pthread runtime markers found. Browser isolation and SharedArrayBuffer are also required; actual worker startup must still be verified in-browser."
     : "No complete Emscripten pthread runtime signature was found. This client cannot be assumed to use multiple CPU cores. A JS patch cannot add missing WASM thread support.",
 };
-await writeFile(join(ENGINE, "runtime-capabilities.json"), JSON.stringify(report, null, 2) + "\\n");
+await writeFile(join(ENGINE, "runtime-capabilities.json"), JSON.stringify(report, null, 2) + "\n");
 console.log("[webblox] runtime inspection:");
 console.log("  WASM compiles:", wasmCompiles);
 console.log("  pthread support detected:", report.pthreadSupportDetected);
