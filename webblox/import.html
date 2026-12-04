@@ -1,45 +1,14 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>WEBBlox CDN Importer</title>
-<style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10131a;color:#f3f5f8}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
-main{width:min(720px,100%);background:#1a202b;border:1px solid #303a49;border-radius:18px;padding:24px}
-h1{margin:0 0 8px;font-size:1.7rem}p{color:#b7c1cf;line-height:1.5}
-button,a{display:inline-block;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;text-decoration:none}
-button{background:#4b8cff;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
-a{background:#293548;color:#e8f0ff;margin-left:8px}
-#status{margin:18px 0 8px;font-weight:650}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0f15;border:1px solid #303a49;border-radius:10px;padding:14px;max-height:42vh;overflow:auto;color:#d4e0f2;font-size:12px}
-small{color:#98a5b6}
-</style>
-</head>
-<body><main>
-<h1>WEBBlox CDN Importer</h1>
-<p>One click: fetch a completely fresh Roblox WebClient, collect its content, split the bundle into three GitHub-safe parts, commit it, and push it to <code>BMGmonke/WEBBlox</code>. If Roblox blocks the CDN metadata file, the importer uses the matching archived filesystem index and complete build instead. No browser capture, localhost download source, or manual Git commands.</p>
-<button id="import">Fetch CDN + Upload to GitHub</button><a href="/blox/">Open WEBBlox</a>
-<div id="status">Ready. Press the button to fetch and publish the client.</div>
-<pre id="log">Waiting…</pre>
-<small>The importer uses the Git credentials configured for this local WEBBlox checkout. Starting a fresh import replaces the old local engine; the importer page itself works before any engine has been downloaded.</small>
-</main>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>WEBBlox CDN Importer</title>
+<style>:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10131a;color:#f3f5f8}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}main{width:min(720px,100%);background:#1a202b;border:1px solid #303a49;border-radius:18px;padding:24px}h1{margin:0 0 8px;font-size:1.7rem}p{color:#b7c1cf;line-height:1.5}button,a{display:inline-block;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;text-decoration:none}button{background:#4b8cff;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:wait}a{background:#293548;color:#e8f0ff;margin-left:8px}#status{margin:18px 0 8px;font-weight:650}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0c0f15;border:1px solid #303a49;border-radius:10px;padding:14px;max-height:42vh;overflow:auto;color:#d4e0f2;font-size:12px}small{color:#98a5b6}</style></head>
+<body><main><h1>WEBBlox CDN Importer</h1>
+<p>Fetch the latest Roblox WebClient from its CDN, split it into three transfer chunks, upload those chunks to this local WEBBlox server, verify them, and install the client for offline use. Nothing is pushed to GitHub. If Roblox blocks CDN metadata, the matching archived build is used as a fallback.</p>
+<button id="import">Fetch CDN + Upload to Localhost</button><a href="/blox/">Open WEBBlox</a>
+<div id="status">Ready. Press the button to fetch and install the client locally.</div><pre id="log">Waiting…</pre>
+<small>The upload destination is this running localhost server. The previous installed engine is kept until the incoming three-part bundle passes checksum and file validation.</small></main>
 <script>
-const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");
-let polling=false;
-async function refresh(){
- const r=await fetch("/api/import-status",{cache:"no-store"});const s=await r.json();
- status.textContent=s.running?"Fetching CDN, packaging, and uploading…":s.exitCode===0?"Complete — WebClient uploaded to GitHub.":s.exitCode!==null?"Import/upload failed. See log below.":"Ready to fetch.";
- log.textContent=s.log||"Waiting…";log.scrollTop=log.scrollHeight;
- button.disabled=s.running;return s.running;
-}
-button.addEventListener("click",async()=>{
- button.disabled=true;status.textContent="Starting CDN import…";
- const r=await fetch("/api/import",{method:"POST"});const s=await r.json();
- if(!r.ok){status.textContent="An import is already running.";button.disabled=false;return;}
- await refresh();
- if(!polling){polling=true;while(await refresh())await new Promise(resolve=>setTimeout(resolve,1200));polling=false;}
-});
+const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");let polling=false;
+async function refresh(){const r=await fetch("/api/import-status",{cache:"no-store"});const s=await r.json();status.textContent=s.running?"Fetching CDN, splitting, and uploading to localhost…":s.exitCode===0?"Complete — WebClient installed on localhost.":s.exitCode!==null?"Import failed. See log below.":"Ready to fetch.";log.textContent=s.log||"Waiting…";log.scrollTop=log.scrollHeight;button.disabled=s.running;return s.running;}
+button.addEventListener("click",async()=>{button.disabled=true;status.textContent="Starting CDN import…";const r=await fetch("/api/import",{method:"POST"});if(!r.ok){status.textContent="An import is already running.";button.disabled=false;return;}await refresh();if(!polling){polling=true;while(await refresh())await new Promise(resolve=>setTimeout(resolve,1000));polling=false;}});
 refresh().catch(e=>{status.textContent="Could not reach local importer.";log.textContent=String(e);});
-</script>
-</body></html>
+</script></body></html>
