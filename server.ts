@@ -32,7 +32,7 @@ if (!engineReady) {
 }
 
 // Wisp is only allowed to reach Roblox hosts on HTTPS; it is not an open proxy.
-wisp.options.hostname_whitelist = [/(^|\\.)(roblox\\.com|rbxcdn\\.com|robloxlabs\\.com)$/i];
+wisp.options.hostname_whitelist = [/(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i];
 wisp.options.port_whitelist = [443];
 logging.set_level(logging.WARN);
 
