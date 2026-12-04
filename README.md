@@ -12,7 +12,7 @@ them straight from Roblox's CDN.
 
 ## Quick start
 
-Needs [Bun](https://bun.sh) and Node 18+ (for the fetch script).
+Needs [Bun](https://bun.sh).
 
 ```sh
 bun install
@@ -167,3 +167,17 @@ bun run typecheck
   their CDN, not distributed here.
 - [epoxy-transport](https://github.com/MercuryWorkshop/epoxy-transport) and
   [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop.
+
+
+## Deploy online
+
+This repository includes a GitHub Pages launcher and a Render backend definition.
+
+1. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The `Deploy WEBBlox Pages launcher` workflow publishes the root `index.html` on every push to `main`.
+2. In [Render](https://render.com), choose **New → Blueprint**, connect `BMGmonke/WEBBlox`, and deploy the Blueprint from `render.yaml`. It builds the Docker image and fetches the current Roblox WebClientApp engine from Roblox's CDN during the build. The first build may take a while.
+3. When Render finishes, copy the service's HTTPS `onrender.com` URL.
+4. Open the GitHub Pages site, paste that backend URL into **Backend URL**, then press **Open WEBBlox**. The actual game client opens directly on the backend in a separate tab.
+
+The free Render service sleeps after 15 minutes without traffic and can take about a minute to wake. Its filesystem is ephemeral, but the engine is included in the built Docker image, so it does not need to be downloaded again just because the service sleeps. Render free services have usage and availability limits; see [Render's free-instance notes](https://render.com/docs/free).
+
+Do not put Roblox passwords or session cookies into the Pages launcher or Render settings. The launcher only needs the public backend URL.

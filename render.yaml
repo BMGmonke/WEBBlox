@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: webblox-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /blox/
+    envVars:
+      - key: HOST
+        value: 0.0.0.0

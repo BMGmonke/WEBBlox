@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131c">
+  <title>WEBBlox</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#10131c;color:#f4f6fb}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#24365a 0,transparent 55%),#10131c}
+    main{width:min(100%,520px);padding:32px;border:1px solid #30394c;border-radius:22px;background:#181e2b;box-shadow:0 24px 80px #0006}
+    .logo{font-size:42px;font-weight:900;letter-spacing:-2px;margin:0}.logo span{color:#63a5ff}
+    p{color:#aeb9cb;line-height:1.55}.field{display:block;margin:22px 0 7px;font-size:13px;color:#cbd5e5}
+    input{width:100%;padding:14px 15px;border:1px solid #3b4860;border-radius:12px;background:#0e1420;color:white;font:inherit;outline:none}
+    input:focus{border-color:#69aaff;box-shadow:0 0 0 3px #438cff25}
+    button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:#2878e7;color:white;font:700 16px inherit;cursor:pointer}
+    button:hover{background:#3989f7}button:disabled{opacity:.5;cursor:not-allowed}
+    .note{font-size:12px;color:#8997ac;margin-top:18px}.error{color:#ff9a9a;min-height:1.4em;font-size:13px}
+    a{color:#83b9ff}
+  </style>
+</head>
+<body>
+  <main>
+    <h1 class="logo">WEB<span>Blox</span></h1>
+    <p>Roblox's browser client, launched through your WEBBlox backend.</p>
+    <form id="launch-form">
+      <label class="field" for="backend">Backend URL</label>
+      <input id="backend" type="url" placeholder="https://your-service.onrender.com" autocomplete="url" required>
+      <label class="field" for="place">Game link or Place ID <span style="color:#8492a8">(optional)</span></label>
+      <input id="place" type="text" placeholder="Paste a Roblox game link or leave blank">
+      <button id="launch" type="submit">Open WEBBlox</button>
+      <p class="error" id="error" role="alert"></p>
+    </form>
+    <p class="note">The game client opens in a separate tab because it needs its own cross-origin-isolated page. Your backend URL is saved only in this browser. Never enter or share your Roblox password or session cookie on this launcher.</p>
+  </main>
+  <script>
+    const backend = document.querySelector("#backend");
+    const place = document.querySelector("#place");
+    const error = document.querySelector("#error");
+    const saved = localStorage.getItem("webblox.backend");
+    if (saved) backend.value = saved;
+    document.querySelector("#launch-form").addEventListener("submit", event => {
+      event.preventDefault();
+      error.textContent = "";
+      let base;
+      try { base = new URL(backend.value.trim()); }
+      catch { error.textContent = "Enter a valid backend URL."; return; }
+      if (base.protocol !== "https:") { error.textContent = "The backend must use HTTPS."; return; }
+      if (base.username || base.password) { error.textContent = "Do not put credentials in the backend URL."; return; }
+      const value = place.value.trim();
+      let placeId = "";
+      if (value) {
+        const match = /^(\d{1,19})$/.test(value) ? value : /roblox\.com\/(?:[a-z]{2}\/)?games\/(\d{1,19})/i.exec(value)?.[1];
+        if (!match || /^0+$/.test(match)) { error.textContent = "That doesn't look like a Roblox game link or Place ID."; return; }
+        placeId = match;
+      }
+      base.pathname = base.pathname.replace(/\/$/, "") + "/blox/";
+      base.search = placeId ? "?placeId=" + encodeURIComponent(placeId) : "";
+      base.hash = "";
+      localStorage.setItem("webblox.backend", backend.value.trim().replace(/\/$/, ""));
+      window.open(base.href, "_blank", "noopener");
+    });
+  </script>
+</body>
+</html>
