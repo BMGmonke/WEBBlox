@@ -5,7 +5,7 @@
   "description": "Roblox's official browser client (WebClientApp), self-hosted",
   "scripts": {
     "start": "bun server.ts",
-    "fetch:webblox": "bun scripts/fetch-webblox.mjs",
+    "fetch:webblox": "node scripts/fetch-webblox.mjs",
     "test": "bun test",
     "typecheck": "tsc"
   },

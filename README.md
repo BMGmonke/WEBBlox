@@ -1,4 +1,4 @@
-# WEBBlox
+# webblox-built
 
 Roblox's official browser client (binary type `WebClientApp`, an Emscripten
 build) running on your own server, already built. Drop it into your site or
@@ -12,7 +12,7 @@ them straight from Roblox's CDN.
 
 ## Quick start
 
-Needs [Bun](https://bun.sh).
+Needs [Bun](https://bun.sh) and Node 18+ (for the fetch script).
 
 ```sh
 bun install
@@ -167,32 +167,3 @@ bun run typecheck
   their CDN, not distributed here.
 - [epoxy-transport](https://github.com/MercuryWorkshop/epoxy-transport) and
   [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop.
-
-
-## Deploy online with PortWarp
-
-The GitHub Pages site is only the launcher. The WEBBlox backend runs on your
-own device and is exposed through your PortWarp HTTP tunnel.
-
-1. Configure the PortWarp tunnel to forward HTTP traffic to local port
-   `8080` (the tunnel's public HTTPS address is
-   `https://qs8agbx8.free.tryportwarp.cc`).
-2. On the device running WEBBlox, run:
-
-   ```sh
-   bun install
-   bun run fetch:webblox
-   PORT=8080 bun start
-   ```
-
-   Keep this process running while using WEBBlox.
-3. Open the GitHub Pages launcher. Its Backend URL is prefilled with
-   `https://qs8agbx8.free.tryportwarp.cc`. Press **Open WEBBlox**.
-
-The host page connects to Wisp at
-`wss://qs8agbx8.free.tryportwarp.cc/wisp/` on the same public hostname.
-The tunnel must pass WebSocket upgrades as well as ordinary HTTP requests.
-If the backend device or tunnel stops, WEBBlox becomes unavailable.
-
-Do not enter Roblox passwords or session cookies into the Pages launcher or
-PortWarp dashboard. The launcher only needs the public backend URL.

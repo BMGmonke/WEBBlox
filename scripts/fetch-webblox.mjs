@@ -11,7 +11,7 @@
 // gets a gzip copy beside it, which the server sends to browsers that accept it.
 
 import { createReadStream, createWriteStream } from "node:fs";
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -91,105 +91,6 @@ async function pool(items, worker) {
   return failures;
 }
 
-function parseFsindex(data) {
-  const header = "rbxfsindex 1\n";
-  if (!data.startsWith(header)) throw new Error("unsupported WebClient.fsindex.txt format");
-  const entries = [];
-  let previous = Buffer.alloc(0);
-  let pos = Buffer.byteLength(header);
-  const bytes = Buffer.from(data, "utf8");
-  while (pos < bytes.length) {
-    const t1 = bytes.indexOf(9, pos);
-    const t2 = t1 >= 0 ? bytes.indexOf(9, t1 + 1) : -1;
-    const nl = t2 >= 0 ? bytes.indexOf(10, t2 + 1) : -1;
-    if (t1 < 0 || t2 < 0 || nl < 0) throw new Error("truncated WebClient.fsindex.txt");
-    const prefixText = bytes.subarray(pos, t1).toString("ascii");
-    const suffix = bytes.subarray(t1 + 1, t2);
-    const sizeText = bytes.subarray(t2 + 1, nl).toString("ascii");
-    if (!/^\d+$/.test(prefixText) || !/^\d+$/.test(sizeText)) throw new Error("malformed WebClient.fsindex.txt");
-    const prefixLength = Number(prefixText);
-    if (prefixLength > previous.length) throw new Error("invalid fsindex path prefix");
-    const full = Buffer.concat([previous.subarray(0, prefixLength), suffix]);
-    entries.push({ path: full.toString("utf8"), size: Number(sizeText) });
-    previous = full;
-    pos = nl + 1;
-  }
-  return entries;
-}
-
-async function findNamedFile(dir, name) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isFile() && entry.name === name) return path;
-    if (entry.isDirectory() && !entry.name.startsWith(".")) {
-      const found = await findNamedFile(path, name);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-// Older WebClient builds disappear from setup.rbxcdn.com. The community
-// archive stores exact builds as GitHub release ZIP assets.
-async function fetchArchivedBuild(upload) {
-  const tag = `webclient-${upload}`;
-  const api = `https://api.github.com/repos/setup-rbxcdn/webclient-archive/releases/tags/${tag}`;
-  console.log(`[webblox] CDN unavailable; checking archived release ${tag}`);
-  const response = await fetch(api, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "WEBBlox-engine-fetcher"
-    }
-  });
-  if (!response.ok) throw new Error(`archive release ${tag}: GitHub API HTTP ${response.status}`);
-  const release = await response.json();
-  const asset = (release.assets ?? []).find(item =>
-    item.name?.endsWith(".zip") && item.name.includes(upload)
-  );
-  if (!asset) throw new Error(`archive release ${tag} has no matching engine ZIP`);
-
-  const archivePath = join(OUT, ".webclient-archive.zip");
-  const tempDir = join(OUT, ".webclient-archive-extract");
-  await download(asset.browser_download_url, archivePath, asset.size);
-  await rm(tempDir, { recursive: true, force: true });
-  await mkdir(tempDir, { recursive: true });
-
-  let unzip;
-  try {
-    unzip = Bun.spawn(["unzip", "-oq", archivePath, "-d", tempDir], {
-      stdout: "ignore",
-      stderr: "pipe"
-    });
-  } catch {
-    throw new Error("archive fallback needs unzip; install it with: apt install unzip");
-  }
-  const unzipCode = await unzip.exited;
-  if (unzipCode !== 0) {
-    const error = await new Response(unzip.stderr).text();
-    throw new Error(`could not extract archive (unzip exit ${unzipCode}): ${error.trim()}`);
-  }
-
-  let metadataPath = await findNamedFile(tempDir, "WebClient.metadata.json");
-  let fsindexPath = null;
-  if (!metadataPath) fsindexPath = await findNamedFile(tempDir, "WebClient.fsindex.txt");
-  if (!metadataPath && !fsindexPath) {
-    throw new Error("archived ZIP contains neither WebClient.metadata.json nor WebClient.fsindex.txt");
-  }
-  const engineDir = dirname(metadataPath ?? fsindexPath);
-  for (const entry of await readdir(engineDir, { withFileTypes: true })) {
-    await cp(join(engineDir, entry.name), join(OUT, entry.name), { recursive: true, force: true });
-  }
-  if (fsindexPath) {
-    const copiedFsindex = join(OUT, "WebClient.fsindex.txt");
-    const entries = parseFsindex(await readFile(copiedFsindex, "utf8"));
-    await writeFile(join(OUT, "WebClient.metadata.json"), JSON.stringify(entries));
-    console.log(`[webblox] converted fsindex to metadata (${entries.length} files)`);
-  }
-  await rm(tempDir, { recursive: true, force: true });
-  await rm(archivePath, { force: true });
-  console.log(`[webblox] restored engine ${upload} from GitHub archive`);
-}
-
 async function main() {
   const pinned = process.argv[2];
   if (pinned !== undefined && !VERSION_RE.test(pinned)) {
@@ -218,14 +119,9 @@ async function main() {
   const record = { clientVersionUpload: upload, version: live?.version ?? null, source: base, complete: false };
   await writeFile(VERSION_FILE, `${JSON.stringify(record, null, 2)}\n`);
 
-  try {
-    for (const name of CORE) {
-      const fetched = await download(`${base}/${name}`, join(OUT, name));
-      console.log(`[webblox] ${fetched ? "fetched" : "kept"} ${name}`);
-    }
-  } catch (cdnError) {
-    console.warn(`[webblox] official CDN failed: ${cdnError.message}`);
-    await fetchArchivedBuild(upload);
+  for (const name of CORE) {
+    const fetched = await download(`${base}/${name}`, join(OUT, name));
+    console.log(`[webblox] ${fetched ? "fetched" : "kept"} ${name}`);
   }
   for (const name of GZIP) {
     const path = join(OUT, name);
