@@ -1,3 +1,4 @@
 node_modules/
-# Roblox WebClientApp engine (~255 MB, Roblox's): bun run fetch:webblox
+# Rebuilt locally from the three GitHub-safe engine-parts files.
+/webblox/engine/
 vendor/
