@@ -2,3 +2,6 @@ node_modules/
 # Rebuilt locally from the three GitHub-safe engine-parts files.
 /webblox/engine/
 vendor/
+# Runtime captures stay local; do not commit user asset data.
+/webblox/offline-captures/
+/webblox/offline-assets/
