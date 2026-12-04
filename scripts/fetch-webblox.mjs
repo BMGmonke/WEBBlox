@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = join(ROOT, "vendor", "webblox", "engine");
+const OUT = join(ROOT, "webblox", "engine");
 const VERSION_FILE = join(OUT, "version.json");
 
 const BINARY_TYPE = "WebClientApp";
