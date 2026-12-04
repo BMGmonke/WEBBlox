@@ -4,7 +4,6 @@
 //
 // Every response is cross-origin isolated: the engine runs on pthreads over a
 // shared WebAssembly.Memory, which needs SharedArrayBuffer.
-import { readFile } from "node:fs/promises";
 import { extname, normalize, resolve, sep } from "node:path";
 
 export const BLOX_PREFIX = "/blox/";
@@ -86,32 +85,6 @@ export function createBloxHandler(paths: BloxPaths, fetchImpl: typeof fetch = fe
     return new Response(req.method === "HEAD" ? null : body, { headers: isolated(headers) });
   }
 
-  // The metadata list is the engine's own prefetch list, not a promise that
-  // it never asks for anything else, so a file missing from disk comes from
-  // the CDN folder the engine was pulled from.
-  async function fromCdn(req: Request, relative: string): Promise<Response> {
-    let source: unknown;
-    try {
-      source = JSON.parse(await readFile(resolve(engine, "version.json"), "utf8")).source;
-    } catch {
-      return notFound();
-    }
-    if (typeof source !== "string" || !source.startsWith("https://setup.rbxcdn.com/webclient/")) return notFound();
-    let upstream: Response;
-    try {
-      upstream = await fetchImpl(`${source}/${encodeURI(relative)}`, { method: req.method, signal: req.signal });
-    } catch {
-      return notFound();
-    }
-    if (!upstream.ok) return notFound();
-    const ext = extname(relative).toLowerCase();
-    return new Response(req.method === "HEAD" ? null : upstream.body, {
-      headers: isolated({
-        "content-type": MIME_TYPES[ext] || upstream.headers.get("content-type") || "application/octet-stream",
-        "cache-control": "no-cache",
-      }),
-    });
-  }
 
   return async function handleBlox(req: Request, pathname: string): Promise<Response> {
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -131,6 +104,6 @@ export function createBloxHandler(paths: BloxPaths, fetchImpl: typeof fetch = fe
     if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound();
     const path = inside(engine, normalize(enginePath));
     if (!path) return notFound();
-    return (await serveFile(req, path)) ?? fromCdn(req, enginePath);
+    return (await serveFile(req, path)) ?? notFound();
   };
 }
