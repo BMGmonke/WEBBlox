@@ -16,10 +16,13 @@ const NULL_BODY = new Set([101, 103, 204, 205, 304]);
 const RELAY_TIMEOUT_MS = 120_000;
 let activeCapture = null;
 self.addEventListener("message", (event) => {
-  if (event.data?.type === "blox-capture-start" &&
-      event.data.placeId === "94794449272305" &&
-      /^[a-f0-9]{32}$/.test(event.data.captureId || "")) {
-    activeCapture = { placeId: event.data.placeId, captureId: event.data.captureId };
+  const data = event.data;
+  if (data?.type === "blox-capture-start" &&
+      data.placeId === "94794449272305" &&
+      /^[a-f0-9]{32}$/.test(data.captureId || "")) {
+    activeCapture = { placeId: data.placeId, captureId: data.captureId };
+  } else if (data?.type === "blox-capture-stop" && activeCapture?.captureId === data.captureId) {
+    activeCapture = null;
   }
 });
 
