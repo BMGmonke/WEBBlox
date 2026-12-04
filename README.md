@@ -1,37 +1,169 @@
-<div align="center">
-
 # WEBBlox
 
-**An Android browser with a 30-second website capture and offline HTML export.**
+Roblox's official browser client (binary type `WebClientApp`, an Emscripten
+build) running on your own server, already built. Drop it into your site or
+run it as-is.
 
-</div>
+Roblox's engine files are **not** in this repo. `bun run fetch:webblox` pulls
+them straight from Roblox's CDN.
 
-## Features
+> Prefer having your agent build it from scratch? See
+> [x8rr/webblox](https://github.com/x8rr/webblox).
 
-- Android Chromium WebView browser with JavaScript, DOM storage, cookies, navigation, and multiple tabs.
-- Browser-managed file downloads.
-- Explicit 30-second capture of the current page DOM and accessible resources loaded by the page.
-- Single HTML export with fetched resources embedded as data URLs where possible.
-- Exports and normal downloads go to `Downloads/Downloaded Webshits`.
+## Quick start
 
-## Build the APK
+Needs [Bun](https://bun.sh) and Node 18+ (for the fetch script).
 
-The GitHub Actions workflow **Build WEBBlox APK** builds a debug APK on pushes and pull requests. Download `WEBBlox-debug-apk` from the workflow run's Artifacts section.
-
-To build locally with JDK 17, Android SDK 35, and Gradle 8.9:
-
-```bash
-gradle assembleDebug
+```sh
+bun install
+bun run fetch:webblox   # ~255 MB into vendor/webblox/engine/
+bun start               # http://127.0.0.1:8080/blox/
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+`PORT` and `HOST` change where it listens. The page must be served over HTTPS
+(or from `localhost`) for service workers and `SharedArrayBuffer`.
 
-## Capture limitations and privacy
+Open `/blox/` for a small launcher (search, or paste a game link), or go
+straight to a game with `/blox/?placeId=<id>` (`&gameInstanceId=<job id>` for
+one server of it). Joining needs a signed-in Roblox session; see
+[Signing in](#signing-in).
 
-Capture is user-initiated and displays a confirmation because a signed-in page or API response can contain private information. WEBBlox does not export browser cookies or passwords. It snapshots the current DOM and re-requests discovered HTTP(S) resources using the page's browser User-Agent, applicable cookies, and Referer. Some resources cannot be fetched again (for example, POST-only APIs, short-lived signed URLs, protected endpoints, DRM media, or cross-origin resources requiring special headers). Dynamic content may change between the browser load and the capture request. The HTML export is therefore a best-effort offline snapshot, not a perfect copy of every website or a way around website access controls.
+## How it works
 
-## Platform
+```mermaid
+flowchart LR
+  E[Engine<br/>WasmPlayer.js + workers] -- fetch/XHR to *.roblox.com --> SW[sw.js]
+  SW -- postMessage --> H[host.js<br/>epoxy, cookie jar]
+  H -- TLS inside the browser --> W[Wisp server /wisp/]
+  W --> R[Roblox HTTPS APIs]
+  E -- WebTransport, direct --> Q[*.qdmux.roblox.com<br/>game servers]
+```
 
-- Minimum Android: 7.0 (API 24)
-- Target Android: API 35
-- Browser engine: Android System WebView (Chromium-based)
+- `/blox/` is served **cross-origin isolated** (COOP `same-origin` + COEP
+  `require-corp`): the engine runs on pthreads over a shared
+  `WebAssembly.Memory`. It must be a top-level page in its own tab or window,
+  never an iframe inside a page without COEP.
+- Every HTTP request the engine makes to Roblox (from the page or its
+  workers) is caught by `sw.js` and handed to the page. `host.js` sends it
+  over Wisp with [epoxy](https://github.com/MercuryWorkshop/epoxy-transport),
+  which terminates TLS in the browser, so the Wisp server never sees the
+  session. Cookies live in a jar in `localStorage`.
+- Game traffic is WebTransport straight to `*.qdmux.roblox.com`, not through
+  Wisp.
+- Join quirks handled in `host.js`: `gamejoin` is called with
+  `rbx-user-agent: Roblox/Darwin` and the `*.qdmux.roblox.com` name is derived
+  from the join response when Roblox leaves `gameFqdn` out; other requests get
+  a native client user agent; `?gameInstanceId=` turns `/v1/join-game` into
+  `/v1/join-game-instance`.
+- The engine's feature flags are pinned next to it
+  (`engine/PinnedFlags.json`, written by the fetch script) so a later Roblox
+  flag push cannot break an older engine.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `webblox/index.html`, `host.css` | Host page. Every DOM id in it is looked up by `WasmPlayer.js`; keep them. |
+| `webblox/host.js` | Relay (sw → epoxy → Wisp), cookie jar, session, launcher, engine boot. |
+| `webblox/sw.js` | Service worker scoped to `/blox/` that hands cross-origin requests to the page. |
+| `server/blox.ts` | `createBloxHandler(paths)`: serves `/blox/*` with the isolation headers, sends the gzip copy of `WebClient.wasm`, falls back to Roblox's CDN for engine files missing on disk. |
+| `server.ts` | Standalone server: `/blox/` plus a Wisp server at `/wisp/` limited to Roblox hosts on port 443. |
+| `scripts/fetch-webblox.mjs` | Downloads the engine from `setup.rbxcdn.com` (resumable, size-checked). |
+| `integrations/scramjet/` | Optional: a Scramjet 2 frame plugin that turns Play on roblox.com into `/blox/`. |
+
+## Engine
+
+```sh
+bun run fetch:webblox                            # current production version
+bun run fetch:webblox version-f807b21caba84809   # a specific upload
+```
+
+It resolves the version from
+`clientsettings.roblox.com/v2/client-version/WebClientApp`, downloads
+`WasmPlayer.js`, `WebClient.js`, `WebClient.wasm` (~100 MB),
+`WebClient.metadata.json`, `audio-processor-fast.js` and the ~2900 content
+files the metadata lists, gzips `WebClient.wasm`, and pins the live flags.
+Files already on disk with the right size are skipped, so an interrupted run
+resumes. A new version replaces the old one. Rerun it to update.
+
+## Embedding in your own server
+
+1. Copy `webblox/`, `server/blox.ts` and `scripts/fetch-webblox.mjs`, and add
+   `@mercuryworkshop/epoxy-transport` (3.x) as a dependency.
+2. Mount the handler (Bun):
+
+   ```ts
+   import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
+
+   const handleBlox = createBloxHandler({
+     host: "webblox",
+     engine: "vendor/webblox/engine",
+     epoxy: Bun.resolveSync("@mercuryworkshop/epoxy-transport", import.meta.dir),
+   });
+
+   // in your fetch handler
+   if (pathname.startsWith(BLOX_PREFIX)) return handleBlox(req, pathname);
+   ```
+
+   Not on Bun? The handler is ~130 lines of Request/Response; swap `Bun.file`
+   for your runtime's file API. Whatever serves it must keep the
+   COOP/COEP/CORP headers.
+3. Give the page a Wisp server. It uses `/wisp/` on its own host unless
+   opened with `?wisp=wss://…`, which it then remembers. If you run your own,
+   restrict it to Roblox like `server.ts` does, or it is an open proxy.
+   Roblox rate-limits per IP, and the IP it sees is the Wisp server's.
+4. Open `/blox/?placeId=…` in a new tab or popup, never an iframe.
+
+## Scramjet integration
+
+`integrations/scramjet/plugin.ts` is a Scramjet 2 frame plugin. Inside the
+proxy it catches every way roblox.com launches the desktop app
+(`roblox-player:` / `roblox://` URIs set as a hidden iframe `src`, passed to
+`window.open` or used as a link, and `/games/start?placeId=` by link,
+`window.open` or navigation) and opens `/blox/` on that place instead. "Join"
+on a friend looks up their presence to find the server.
+
+```ts
+import { bloxUrl, createBloxLaunchPlugin } from "./integrations/scramjet/plugin";
+
+// next to your other Scramjet controller plugins
+createBloxLaunchPlugin(plugins.ManagedPlugin, {
+  url: (launch) => bloxUrl("/blox/", launch, "wss://your.host/wisp/"),
+  // optional: open(url) => Window | null, notify(message) => void
+});
+```
+
+When `/blox/` shares an origin with the Scramjet 2 controller, `host.js` reads
+`.ROBLOSECURITY` from the controller's cookie jar (IndexedDB
+`__scramjet_controller` → `state` → `cookies`), so signing in to roblox.com in
+the proxy signs in the player too.
+
+## Signing in
+
+Joining needs a `.ROBLOSECURITY` session (without one Roblox answers 524 "Not
+authorized"). Two ways:
+
+- **Through a Scramjet 2 proxy on the same origin:** sign in to roblox.com
+  there with "Email me a One Time Code" (password sign-in does not get
+  through the proxy). If you get a CAPTCHA, use audio mode; for 2FA, pick
+  "More options" → "Email". Then press Sign in on `/blox/`.
+- **Paste the cookie:** the sign-in prompt accepts the `.ROBLOSECURITY` value.
+  It stays in that browser's `localStorage` and is only sent to Roblox, over
+  TLS that ends in the browser.
+
+Using a modified client carries a small risk of an account warning from
+Roblox. Proceed with caution.
+
+## Tests
+
+```sh
+bun test
+bun run typecheck
+```
+
+## Credits
+
+- Roblox's `WebClientApp` engine belongs to Roblox and is downloaded from
+  their CDN, not distributed here.
+- [epoxy-transport](https://github.com/MercuryWorkshop/epoxy-transport) and
+  [wisp-js](https://github.com/MercuryWorkshop/wisp-js) by MercuryWorkshop.
