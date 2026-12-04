@@ -173,9 +173,11 @@ const server = createServer(async (req, res) => {
       for await (const chunk of req) bodyChunks.push(Buffer.from(chunk));
       const body = JSON.parse(Buffer.concat(bodyChunks).toString("utf8")) as any;
       if (typeof body.name !== "string" || !body.name.toLowerCase().endsWith(".rbxl") ||
-          !Number.isSafeInteger(body.size) || body.size < 1 ||
-          !Number.isSafeInteger(body.parts) || body.parts < 1 || body.parts > 10000) {
-        throw new Error("Invalid RBXL upload manifest.");
+          !Number.isSafeInteger(body.size) || body.size < 1 || body.size > 512 * 1024 * 1024 ||
+          !Number.isSafeInteger(body.parts) || body.parts < 1 || body.parts > 10000 ||
+          !Number.isSafeInteger(body.partBytes) || body.partBytes < 1 || body.partBytes >= 95 * 1024 * 1024 ||
+          body.parts !== Math.ceil(body.size / body.partBytes)) {
+        throw new Error("Invalid RBXL upload manifest (maximum 512 MiB; part count/size must match).");
       }
       const id = crypto.randomUUID().replace(/-/g, "");
       const dir = resolve(ROOT, "webblox", "place-parts", id);
@@ -261,8 +263,10 @@ const server = createServer(async (req, res) => {
         if (parsed.format !== "webblox-rbxl-dom-v1" || !Array.isArray(parsed.roots)) {
           throw new Error("rbx-dom returned an invalid DataModel.");
         }
-        await Bun.write(scenePath, JSON.stringify(parsed));
-        response = new Response(JSON.stringify(parsed), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+        const sceneJson = JSON.stringify(parsed);
+        await Bun.write(scenePath, sceneJson);
+        await rm(sourcePath, { force: true });
+        response = new Response(sceneJson, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
       }
     } else if (url.pathname === "/place-player") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "place-player.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
