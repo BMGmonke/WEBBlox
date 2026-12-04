@@ -175,14 +175,14 @@ The GitHub Pages site is only the launcher. The WEBBlox backend runs on your
 own device and is exposed through your PortWarp HTTP tunnel.
 
 1. Configure the PortWarp tunnel to forward HTTP traffic to local port
-   `8089` (the tunnel's public HTTPS address is
+   `8080` (the tunnel's public HTTPS address is
    `https://qs8agbx8.free.tryportwarp.cc`).
 2. On the device running WEBBlox, run:
 
    ```sh
    bun install
    bun run fetch:webblox
-   PORT=8089 bun start
+   PORT=8080 bun start
    ```
 
    Keep this process running while using WEBBlox.
