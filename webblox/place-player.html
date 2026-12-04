@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>WEBBlox Offline Place Player</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>WEBBlox Offline 3D Explorer</title>
 <style>
 :root{color-scheme:dark;font:14px system-ui;background:#090d14;color:#edf3ff}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;inset:12px auto auto 12px;max-width:min(560px,calc(100vw - 24px));padding:12px 14px;background:#111a2bdd;border:1px solid #34445d;border-radius:12px;backdrop-filter:blur(8px)}#title{font-weight:750;font-size:15px}#status{color:#b9c8dd;margin-top:4px;white-space:pre-wrap}#help{color:#91a4bf;font-size:12px;margin-top:6px}#back{color:#bcd4ff}#touch{position:fixed;right:16px;bottom:20px;display:grid;grid-template-columns:repeat(3,54px);gap:6px}#touch button{height:48px;border:1px solid #61738f;border-radius:12px;background:#17243bdc;color:white;font-size:18px;touch-action:none}#touch .up{grid-column:2}#touch .left{grid-column:1;grid-row:2}#touch .down{grid-column:2;grid-row:2}#touch .right{grid-column:3;grid-row:2}#touch .rise{grid-column:1;grid-row:3}#touch .fall{grid-column:3;grid-row:3}@media(pointer:fine){#touch{opacity:.45}}
 </style></head><body>
 <canvas id="view"></canvas>
-<section id="hud"><div id="title">WEBBlox · Offline Place Player</div><div id="status">Loading saved place…</div><div id="help"><a id="back" href="/">← Back</a> · WASD move · Space rise · Ctrl descend · drag to look</div></section>
+<section id="hud"><div id="title">WEBBlox · Offline 3D Explorer</div><div id="status">Loading saved place…</div><div id="help"><a id="back" href="/">← Back</a> · WASD fly · Space rise · Ctrl descend · drag to look</div></section>
 <div id="touch"><button class="up" data-key="w">▲</button><button class="left" data-key="a">◀</button><button class="down" data-key="s">▼</button><button class="right" data-key="d">▶</button><button class="rise" data-key=" ">＋</button><button class="fall" data-key="Control">－</button></div>
 <script type="module">
 const canvas=document.querySelector("#view"),status=document.querySelector("#status"),gl=canvas.getContext("webgl",{antialias:true,alpha:false});
@@ -45,5 +45,14 @@ for(const part of parts){if(part.a<.05)continue;const mvp=mul(proj,mul(view,mode
 const pressed=e=>{keys.add(e.currentTarget.dataset.key);e.preventDefault();},released=e=>{keys.delete(e.currentTarget.dataset.key);e.preventDefault();};document.querySelectorAll("#touch button").forEach(b=>{b.addEventListener("pointerdown",pressed);for(const ev of ["pointerup","pointercancel","pointerleave"])b.addEventListener(ev,released);});
 addEventListener("keydown",e=>{keys.add(e.key===" "?" ":e.key==="Control"?"Control":e.key.toLowerCase());if([" ","ArrowUp","ArrowDown"].includes(e.key))e.preventDefault();});addEventListener("keyup",e=>keys.delete(e.key===" "?" ":e.key==="Control"?"Control":e.key.toLowerCase()));
 let dragging=false,px=0,py=0;canvas.addEventListener("pointerdown",e=>{dragging=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener("pointerup",()=>dragging=false);canvas.addEventListener("pointercancel",()=>dragging=false);canvas.addEventListener("pointermove",e=>{if(!dragging)return;const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;yaw-=dx*.005;pitch=Math.max(-1.45,Math.min(1.45,pitch-dy*.005));});
-try{const response=await fetch("/api/rbxl/"+placeId+"/scene",{cache:"no-store"});if(!response.ok)throw new Error(await response.text());const scene=await response.json();for(const root of scene.roots)walk(root);status.textContent="Parsed "+scene.instanceCount.toLocaleString()+" instances · rendering "+parts.length.toLocaleString()+" BaseParts. WASD to explore.\nNote: mesh assets, terrain, scripts and Roblox services are not emulated yet.";if(parts.length){const first=parts[0].p;camera=[first[0],first[1]+12,first[2]+24];}requestAnimationFrame(frame);}catch(error){status.textContent="Could not load this place: "+error.message;}
+try{const response=await fetch("/api/rbxl/"+placeId+"/scene",{cache:"no-store"});if(!response.ok)throw new Error(await response.text());const scene=await response.json();for(const root of scene.roots)walk(root);status.textContent="Parsed "+scene.instanceCount.toLocaleString()+" instances · rendering "+parts.length.toLocaleString()+" BaseParts. WASD to explore.\nNote: mesh assets, terrain, scripts and Roblox services are not emulated yet.";if(parts.length){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const part of parts)for(let axis=0;axis<3;axis++){
+    const extent=part.s[axis]*.5;
+    lo[axis]=Math.min(lo[axis],part.p[axis]-extent);
+    hi[axis]=Math.max(hi[axis],part.p[axis]+extent);
+  }
+  const center=lo.map((v,i)=>(v+hi[i])*.5),span=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2],20);
+  camera=[center[0],center[1]+span*.35,center[2]+span*1.35];
+}requestAnimationFrame(frame);}catch(error){status.textContent="Could not load this place: "+error.message;}
 </script></body></html>
