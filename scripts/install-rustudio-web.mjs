@@ -75,12 +75,52 @@ try {
         return
     dest.write_bytes(data)
 `;
+  const oldExtract = `    dest = root.joinpath(*parts)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+`;
+  const patchedExtract = `    dest = root.joinpath(*parts)
+    # Some Roblox ZIPs contain a file and a directory with the same path.
+    # Make the extraction root and every parent explicitly, replacing only
+    # conflicting file ancestors; skip a file when its path is already a directory.
+    root.mkdir(parents=True, exist_ok=True)
+    parent = dest.parent
+    chain = []
+    while parent != root and root in parent.parents:
+        chain.append(parent)
+        parent = parent.parent
+    for directory in reversed(chain):
+        if directory.exists() and not directory.is_dir():
+            directory.unlink()
+        directory.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and dest.is_dir():
+        print(f"  skipping file/directory collision: {rel_name}", flush=True)
+        return
+    dest.write_bytes(data)
+`;
   if (extractor.includes(oldExtract)) {
     extractor = extractor.replace(oldExtract, patchedExtract);
     await writeFile(extractorPath, extractor);
     console.log("[webblox] patched Rustudio Studio-pack ZIP extraction conflicts.");
-  } else if (!extractor.includes("skipping file/directory collision:")) {
+  } else if (!extractor.includes("root.mkdir(parents=True, exist_ok=True)") ||
+             !extractor.includes("skipping file/directory collision:")) {
     throw new Error("Rustudio ZIP extractor layout changed; refusing to install without the collision fix.");
+  }
+
+  // The compiled Rustudio player already constructs its stock R6/R15 body
+  // when no account avatar description or optional avatar asset packages exist.
+  // Keep that fallback available even if content-avatar.zip omits rig assets.
+  const avatarFallbackMarker = "# WEBBLOX_DEFAULT_R6_R15_FALLBACK";
+  if (!extractor.includes(avatarFallbackMarker)) {
+    const avatarFunction = "def bundle_avatar_assets() -> None:\\n";
+    if (!extractor.includes(avatarFunction)) {
+      throw new Error("Rustudio avatar bundler layout changed; refusing to install without checking its fallback.");
+    }
+    extractor = extractor.replace(
+      avatarFunction,
+      avatarFunction + "    " + avatarFallbackMarker + "\\n"
+    );
+    await writeFile(extractorPath, extractor);
   }
 
   try { await stat(join(extracted, "start.sh")); }
