@@ -225,19 +225,27 @@ const server = createServer(async (req, res) => {
             !Number.isSafeInteger(meta.partBytes) || meta.partBytes < 1 || meta.partBytes >= 95 * 1024 * 1024) {
           throw new Error("Invalid or oversized RBXL manifest.");
         }
-        const chunks: Buffer[] = [];
+        const sourcePath = join(dir, "source.rbxl");
+        const output = createWriteStream(sourcePath);
         let total = 0;
-        for (let i = 0; i < meta.parts; i++) {
-          const partPath = join(dir, `part-${String(i + 1).padStart(5, "0")}.bin`);
-          const chunk = await readFile(partPath);
-          const expected = Math.min(meta.partBytes, meta.size - i * meta.partBytes);
-          if (chunk.length !== expected) throw new Error(`RBXL part ${i + 1} is incomplete.`);
-          chunks.push(chunk);
-          total += chunk.length;
+        try {
+          for (let i = 0; i < meta.parts; i++) {
+            const partPath = join(dir, `part-${String(i + 1).padStart(5, "0")}.bin`);
+            const info = await stat(partPath);
+            const expected = Math.min(meta.partBytes, meta.size - i * meta.partBytes);
+            if (info.size !== expected) throw new Error(`RBXL part ${i + 1} is incomplete.`);
+            for await (const chunk of Bun.file(partPath).stream()) {
+              const bytes = Buffer.from(chunk);
+              total += bytes.length;
+              if (!output.write(bytes)) await new Promise<void>(resolvePromise => output.once("drain", resolvePromise));
+            }
+          }
+          await new Promise<void>((resolvePromise, reject) => output.end(error => error ? reject(error) : resolvePromise()));
+        } catch (error) {
+          output.destroy();
+          throw error;
         }
         if (total !== meta.size) throw new Error("RBXL reassembly size mismatch.");
-        const sourcePath = join(dir, "source.rbxl");
-        await Bun.write(sourcePath, Buffer.concat(chunks));
         const parser = Bun.spawn([
           "cargo", "run", "--quiet", "--release",
           "--manifest-path", resolve(ROOT, "tools", "rbxl-parser", "Cargo.toml"),
