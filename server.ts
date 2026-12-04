@@ -260,7 +260,7 @@ const server = createServer(async (req, res) => {
         ]);
         if (exitCode !== 0) throw new Error(`rbx-dom parser failed (exit ${exitCode}): ${stderr.slice(-5000)}`);
         const parsed = JSON.parse(stdout);
-        if (parsed.format !== "webblox-rbxl-dom-v1" || !Array.isArray(parsed.roots)) {
+        if (parsed.format !== "webblox-rbxl-dom-v2" || !Array.isArray(parsed.roots) || !Array.isArray(parsed.physics) || !Array.isArray(parsed.scripts) || !Array.isArray(parsed.meshes) || !Array.isArray(parsed.terrain)) {
           throw new Error("rbx-dom returned an invalid DataModel.");
         }
         const sceneJson = JSON.stringify(parsed);
