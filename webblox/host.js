@@ -275,6 +275,20 @@ async function upstream({ url, method, headers, body }) {
   }
   if (jar) writeJar(jar);
   if (gameJoin && response.status === 200) data = withGameFqdn(data);
+
+  // Cache successful public game-content downloads locally. Never send cookies
+  // or request headers to the capture endpoint; strip query strings server-side.
+  if (method === "GET" && response.status === 200 && /(^|\\.)rbxcdn\\.com$/i.test(target.hostname) && data.byteLength) {
+    void fetch("/api/capture-asset", {
+      method: "POST",
+      headers: {
+        "content-type": "application/octet-stream",
+        "x-webblox-asset-url": `${target.origin}${target.pathname}`,
+        "x-webblox-asset-type": response.headers.get("content-type") || "application/octet-stream",
+      },
+      body: data.slice(0),
+    }).catch(error => console.warn("[blox] asset cache save failed:", error));
+  }
   return { status: response.status, statusText: response.statusText, headers: kept, body: data };
 }
 
