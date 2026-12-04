@@ -1,7 +1,11 @@
 // Standalone WEBBlox: CDN importer + offline engine host.
 import { createServer } from "node:http";
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
 import { Readable } from "node:stream";
+import { createWriteStream } from "node:fs";
+import { mkdir, readFile, rm, rename, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
 import { BLOX_PREFIX, createBloxHandler } from "./server/blox";
 
@@ -9,94 +13,144 @@ const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
 const ROOT = import.meta.dir;
 const engineDir = resolve(ROOT, "webblox", "engine");
+const uploadDir = resolve(ROOT, "webblox", ".upload-staging");
+const partNames = ["part-001.bin", "part-002.bin", "part-003.bin"];
+const maxPartBytes = 95 * 1024 * 1024;
 
 let importState = { running: false, exitCode: null as number | null, log: "" };
-
-function appendLog(chunk: Uint8Array) {
-  importState.log += new TextDecoder().decode(chunk);
+function log(message: string) {
+  importState.log += message;
   if (importState.log.length > 60000) importState.log = importState.log.slice(-60000);
 }
-
 async function runStep(command: string, args: string[], label: string) {
-  appendLog(new TextEncoder().encode(`\n[webblox] ${label}\n`));
+  log(`\n[webblox] ${label}\n`);
   const child = Bun.spawn([command, ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
   const collect = async (stream: ReadableStream<Uint8Array>) => {
-    for await (const chunk of stream) appendLog(chunk);
+    for await (const chunk of stream) log(new TextDecoder().decode(chunk));
   };
   await Promise.all([collect(child.stdout), collect(child.stderr)]);
   const code = await child.exited;
   if (code !== 0) throw new Error(`${label} failed (exit ${code})`);
 }
-
 async function startImport() {
   if (importState.running) return false;
-  importState = { running: true, exitCode: null, log: "[webblox] Fetching the official WebClient directly from Roblox CDN.\n" };
+  importState = { running: true, exitCode: null, log: "[webblox] Fetching the official WebClient from Roblox CDN.\n" };
   void (async () => {
     try {
-      await runStep("node", [resolve(ROOT, "scripts", "fetch-webblox.mjs"), "--fresh"], "Fetch a fresh CDN client, resolve metadata, and split bundle");
-      await runStep("git", ["add", "-f", "webblox/engine-parts"], "Stage captured client bundle");
-      const check = Bun.spawnSync(["git", "diff", "--cached", "--quiet"], { cwd: ROOT });
-      if (check.exitCode === 1) {
-        await runStep("git", ["commit", "-m", "Import latest Roblox WebClient from CDN"], "Commit WebClient bundle");
-      } else if (check.exitCode !== 0) {
-        throw new Error("Could not inspect staged Git changes.");
-      } else {
-        appendLog(new TextEncoder().encode("\n[webblox] Bundle unchanged; no new commit needed.\n"));
-      }
-      await runStep("git", ["fetch", "origin", "main"], "Fetch latest GitHub history");
-      await runStep("git", ["rebase", "origin/main"], "Rebase local bundle commit onto GitHub");
-      await runStep("git", ["push", "origin", "HEAD:main"], "Upload bundle to GitHub");
+      await runStep("node", [resolve(ROOT, "scripts", "fetch-webblox.mjs"), "--fresh"], "Fetch CDN client and split into three parts");
+      await runStep("node", [resolve(ROOT, "scripts", "upload-webclient-local.mjs"), `http://127.0.0.1:${PORT}`], "Transfer three parts to the local WEBBlox server");
       importState.exitCode = 0;
-      importState.log += "\n[webblox] COMPLETE: CDN client fetched, split, committed, and pushed to GitHub.\n";
+      log("\n[webblox] COMPLETE: all three chunks uploaded to localhost, verified, and installed offline.\n");
     } catch (error) {
       importState.exitCode = 1;
-      importState.log += `\n[webblox] IMPORT FAILED: ${error instanceof Error ? error.message : String(error)}\n`;
-    } finally {
-      importState.running = false;
-    }
+      log(`\n[webblox] IMPORT FAILED: ${error instanceof Error ? error.message : String(error)}\n`);
+    } finally { importState.running = false; }
   })();
   return true;
 }
-
+async function receiveManifest(req: import("node:http").IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 65536) throw new Error("Manifest too large.");
+    chunks.push(Buffer.from(chunk));
+  }
+  const m = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (m.format !== "webblox-webclient-tar-gzip-v1" ||
+      JSON.stringify(m.parts) !== JSON.stringify(partNames) ||
+      !Array.isArray(m.sizes) || m.sizes.length !== 3 ||
+      m.sizes.some((n: number) => !Number.isSafeInteger(n) || n < 0 || n > maxPartBytes) ||
+      !Number.isSafeInteger(m.archiveSize) || m.archiveSize !== m.sizes.reduce((a: number,b: number)=>a+b,0) ||
+      !/^[a-f0-9]{64}$/.test(m.archiveSha256)) throw new Error("Invalid upload manifest.");
+  await mkdir(uploadDir, { recursive: true });
+  await Bun.write(join(uploadDir, "manifest.json"), JSON.stringify(m));
+  return m;
+}
+async function completeUpload() {
+  const m = JSON.parse(await readFile(join(uploadDir, "manifest.json"), "utf8"));
+  const archive = resolve(uploadDir, "client.tar.gz");
+  const out = createWriteStream(archive);
+  const hash = createHash("sha256");
+  let total = 0;
+  try {
+    for (let i = 0; i < 3; i++) {
+      const path = join(uploadDir, partNames[i]);
+      if ((await stat(path)).size !== m.sizes[i]) throw new Error(`Chunk ${i+1} size mismatch.`);
+      for await (const chunk of Bun.file(path).stream()) {
+        const b = Buffer.from(chunk); hash.update(b); total += b.length;
+        if (!out.write(b)) await new Promise<void>(r => out.once("drain", r));
+      }
+    }
+    await new Promise<void>((resolvePromise, reject) => out.end(err => err ? reject(err) : resolvePromise()));
+    if (total !== m.archiveSize || hash.digest("hex") !== m.archiveSha256) throw new Error("Uploaded archive checksum mismatch.");
+    const tempEngine = resolve(uploadDir, "engine");
+    await rm(tempEngine, { recursive: true, force: true });
+    await mkdir(tempEngine, { recursive: true });
+    const child = Bun.spawn(["tar", "-xzf", archive, "-C", tempEngine], { cwd: ROOT, stdout: "ignore", stderr: "pipe" });
+    const stderr = await new Response(child.stderr).text();
+    if (await child.exited !== 0) throw new Error(`Could not extract client: ${stderr}`);
+    for (const name of ["WebClient.js", "WebClient.wasm", "WasmPlayer.js", "version.json"]) {
+      const info = await stat(join(tempEngine, name));
+      if (!info.isFile() || info.size === 0) throw new Error(`Extracted client is missing ${name}`);
+    }
+    const version = JSON.parse(await readFile(join(tempEngine, "version.json"), "utf8"));
+    if (!version.complete) throw new Error("Extracted WebClient is not marked complete.");
+    const backup = resolve(uploadDir, "previous-engine");
+    await rm(backup, { recursive: true, force: true });
+    try { await rename(engineDir, backup); } catch {}
+    await rename(tempEngine, engineDir);
+    await rm(backup, { recursive: true, force: true });
+    await rm(uploadDir, { recursive: true, force: true });
+  } catch (error) {
+    out.destroy();
+    throw error;
+  }
+}
 wisp.options.hostname_whitelist = [/(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i];
 wisp.options.port_whitelist = [443];
 logging.set_level(logging.WARN);
-
 const handleBlox = createBloxHandler({
   host: resolve(ROOT, "webblox"),
   engine: engineDir,
   epoxy: Bun.resolveSync("@mercuryworkshop/epoxy-transport", ROOT),
 });
-
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   let response: Response;
-  if (url.pathname === "/") {
-    response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), {
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-    });
-  } else if (url.pathname === "/api/import" && req.method === "POST") {
-    const started = await startImport();
-    response = Response.json({ started, ...importState }, { status: started ? 202 : 409 });
-  } else if (url.pathname === "/api/import-status" && req.method === "GET") {
-    response = Response.json(importState);
-  } else if (url.pathname.startsWith(BLOX_PREFIX)) {
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(req.headers)) if (typeof value === "string") headers.set(name, value);
-    const abort = new AbortController();
-    res.on("close", () => abort.abort());
-    response = await handleBlox(new Request(url, { method: req.method, headers, signal: abort.signal }), url.pathname);
-  } else {
-    response = new Response("Not found", { status: 404 });
+  try {
+    if (url.pathname === "/") {
+      response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    } else if (url.pathname === "/api/import" && req.method === "POST") {
+      const started = await startImport();
+      response = Response.json({ started, ...importState }, { status: started ? 202 : 409 });
+    } else if (url.pathname === "/api/import-status" && req.method === "GET") {
+      response = Response.json(importState);
+    } else if (url.pathname === "/api/import/upload/manifest" && req.method === "PUT") {
+      await receiveManifest(req); response = Response.json({ ok: true });
+    } else if (/^\/api\/import\/upload\/part-00[1-3]\.bin$/.test(url.pathname) && req.method === "PUT") {
+      const name = url.pathname.split("/").pop()!;
+      const length = Number(req.headers["content-length"] || 0);
+      if (!length || length > maxPartBytes) throw new Error("Invalid chunk content length.");
+      await mkdir(uploadDir, { recursive: true });
+      await pipeline(req, createWriteStream(join(uploadDir, name)));
+      if ((await stat(join(uploadDir, name))).size !== length) throw new Error("Chunk transfer was incomplete.");
+      response = Response.json({ ok: true, bytes: length });
+    } else if (url.pathname === "/api/import/upload/complete" && req.method === "POST") {
+      await completeUpload(); response = Response.json({ ok: true, installed: true });
+    } else if (url.pathname.startsWith(BLOX_PREFIX)) {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) if (typeof value === "string") headers.set(name, value);
+      const abort = new AbortController(); res.on("close", () => abort.abort());
+      response = await handleBlox(new Request(url, { method: req.method, headers, signal: abort.signal }), url.pathname);
+    } else response = new Response("Not found", { status: 404 });
+  } catch (error) {
+    response = Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
   }
   res.writeHead(response.status, Object.fromEntries(response.headers));
-  if (response.body) Readable.fromWeb(response.body as never).pipe(res);
-  else res.end();
+  if (response.body) Readable.fromWeb(response.body as never).pipe(res); else res.end();
 });
-
 server.on("upgrade", (req, socket, head) => {
-  if (req.url?.startsWith("/wisp/")) wisp.routeRequest(req, socket, head);
-  else socket.destroy();
+  if (req.url?.startsWith("/wisp/")) wisp.routeRequest(req, socket, head); else socket.destroy();
 });
-
 server.listen(PORT, HOST, () => console.log(`[webblox] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}/`));
