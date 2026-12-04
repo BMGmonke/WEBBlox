@@ -2,11 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Roblox</title>
   <link rel="stylesheet" href="host.css">
 </head>
 <body>
+  <!-- Official sign-in opens on Roblox itself; localhost cannot read Roblox.com cookies. -->
+  <nav id="account-menu" aria-label="Roblox account">
+    <span>Sign in on Roblox to manage your account</span>
+    <a href="https://www.roblox.com/login" target="_blank" rel="noopener noreferrer">Open Roblox login ↗</a>
+  </nav>
   <!-- Every id below is looked up by Roblox's WasmPlayer.js: the IME inputs, the
        canvas, the loading screen and the two hidden debug spans. -->
   <div id="input-container">
