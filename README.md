@@ -16,9 +16,10 @@ Needs [Bun](https://bun.sh) and Node 18+ (for the fetch script).
 
 ```sh
 bun install
-bun run fetch:webblox   # ~255 MB into webblox/engine/
-bun start               # http://127.0.0.1:8080/blox/
+bun start               # http://127.0.0.1:8080/
 ```
+
+Open the local importer page and press **Import WebClient from CDN**. The server downloads the engine into `webblox/engine/`; then open `/blox/`. You can also run `bun run fetch:webblox` directly. After importing, the engine is served from local files, so the browser does not fetch engine assets from Roblox's CDN.
 
 `PORT` and `HOST` change where it listens. The page must be served over HTTPS
 (or from `localhost`) for service workers and `SharedArrayBuffer`.
@@ -56,7 +57,7 @@ flowchart LR
   a native client user agent; `?gameInstanceId=` turns `/v1/join-game` into
   `/v1/join-game-instance`.
 - The engine's feature flags are pinned next to it
-  (`engine/PinnedFlags.json`, written by the fetch script) so a later Roblox
+  (`webblox/engine/PinnedFlags.json`, written by the fetch script) so a later Roblox
   flag push cannot break an older engine.
 
 ## Files
@@ -67,8 +68,8 @@ flowchart LR
 | `webblox/host.js` | Relay (sw → epoxy → Wisp), cookie jar, session, launcher, engine boot. |
 | `webblox/sw.js` | Service worker scoped to `/blox/` that hands cross-origin requests to the page. |
 | `server/blox.ts` | `createBloxHandler(paths)`: serves `/blox/*` with the isolation headers and serves engine files only from the local `webblox/engine/` bundle (no browser-to-CDN fallback). |
-| `server.ts` | Standalone server: `/blox/` plus a Wisp server at `/wisp/` limited to Roblox hosts on port 443. |
-| `scripts/fetch-webblox.mjs` | Downloads the engine from `setup.rbxcdn.com` (resumable, size-checked). |
+| `server.ts` | Standalone server: local importer dashboard at `/`, `/blox/`, and a Wisp server at `/wisp/` limited to Roblox hosts on port 443. |
+| `scripts/fetch-webblox.mjs` | Downloads the engine into `webblox/engine/` (resumable, size-checked). |
 | `integrations/scramjet/` | Optional: a Scramjet 2 frame plugin that turns Play on roblox.com into `/blox/`. |
 
 ## Engine
