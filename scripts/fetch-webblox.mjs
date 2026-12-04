@@ -11,7 +11,7 @@
 // gets a gzip copy beside it, which the server sends to browsers that accept it.
 
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ const CLIENT_VERSION_URL = `https://clientsettings.roblox.com/v2/client-version/
 const FLAGS_URL = `https://clientsettingscdn.roblox.com/v2/settings/application/${BINARY_TYPE}`;
 const CDN = "https://setup.rbxcdn.com/webclient";
 // Loaded by WasmPlayer.js by name; everything else comes from the metadata list.
-const CORE = ["WasmPlayer.js", "WebClient.js", "WebClient.wasm", "WebClient.metadata.json", "audio-processor-fast.js"];
+const CORE = ["WasmPlayer.js", "WebClient.js", "WebClient.wasm"];
 const CONCURRENCY = 16;
 const RETRIES = 3;
 const VERSION_RE = /^version-[0-9a-f]{16}$/;
@@ -71,6 +71,48 @@ async function download(url, path, expectedSize) {
     }
   }
   throw new Error(`${url}: ${lastError.message}`);
+}
+
+async function findEngineRoot(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  if (entries.some(entry => entry.isFile() && entry.name === "WebClient.js")) return dir;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const found = await findEngineRoot(join(dir, entry.name));
+    if (found) return found;
+  }
+  return null;
+}
+
+async function restoreArchivedBuild(upload) {
+  console.log("[webblox] CDN metadata unavailable; checking the community WebClient build archive.");
+  const release = await getJson(`https://api.github.com/repos/setup-rbxcdn/webclient-archive/releases/tags/webclient-${upload}`);
+  const asset = release.assets?.find(item => item.name.endsWith(".zip"));
+  if (!asset?.browser_download_url) throw new Error("No complete archived WebClient ZIP exists for " + upload);
+  const temp = join(ROOT, ".webclient-archive-import");
+  const zip = join(ROOT, ".webclient-archive-import.zip");
+  await rm(temp, { recursive: true, force: true });
+  await mkdir(temp, { recursive: true });
+  try {
+    await download(asset.browser_download_url, zip, asset.size);
+    await runCommand("unzip", ["-q", zip, "-d", temp]);
+    const engineRoot = await findEngineRoot(temp);
+    if (!engineRoot) throw new Error("Archived ZIP did not contain WebClient.js");
+    await cp(engineRoot, OUT, { recursive: true, force: true });
+    console.log("[webblox] restored complete archived engine files.");
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+    await rm(zip, { force: true });
+  }
+}
+
+function runCommand(command, args) {
+  return new Promise((resolvePromise, reject) => {
+    const { spawn } = require("node:child_process");
+    const child = spawn(command, args, { cwd: ROOT, stdio: "inherit" });
+    child.once("error", reject);
+    child.once("exit", code => code === 0 ? resolvePromise() : reject(new Error(`${command} exited ${code}`)));
+  });
 }
 
 async function pool(items, worker) {
@@ -124,6 +166,17 @@ async function main() {
     const fetched = await download(`${base}/${name}`, join(OUT, name));
     console.log(`[webblox] ${fetched ? "fetched" : "kept"} ${name}`);
   }
+
+  let metadataAvailable = true;
+  try {
+    const fetched = await download(`${base}/WebClient.metadata.json`, join(OUT, "WebClient.metadata.json"));
+    console.log(`[webblox] ${fetched ? "fetched" : "kept"} WebClient.metadata.json`);
+  } catch (error) {
+    if (!String(error.message).includes("HTTP 403")) throw error;
+    metadataAvailable = false;
+    await restoreArchivedBuild(upload);
+  }
+
   for (const name of GZIP) {
     const path = join(OUT, name);
     if ((await sizeOnDisk(`${path}.gz`)) >= 0) continue;
@@ -132,21 +185,22 @@ async function main() {
     console.log(`[webblox] gzipped ${name} (${((await sizeOnDisk(`${path}.gz`)) / 1e6).toFixed(1)} MB)`);
   }
 
-  const metadata = JSON.parse(await readFile(join(OUT, "WebClient.metadata.json"), "utf8"));
-  if (!Array.isArray(metadata)) throw new Error("WebClient.metadata.json is not a file list");
-  const files = metadata.filter(entry => {
-    // Paths are rooted at the engine base; refuse anything that would escape OUT.
-    const ok = typeof entry?.path === "string" && entry.path.startsWith("/") && !entry.path.split("/").includes("..");
-    if (!ok) console.warn(`[webblox] skipping bad metadata entry ${JSON.stringify(entry)}`);
-    return ok;
-  });
-  const total = files.reduce((sum, entry) => sum + entry.size, 0);
-  console.log(`[webblox] ${files.length} content files, ${(total / 1e6).toFixed(1)} MB`);
-  const failures = await pool(files, entry =>
-    download(`${base}${encodeURI(entry.path)}`, join(OUT, entry.path), entry.size));
-  if (failures.length) {
-    for (const message of failures) console.error(`[webblox] failed ${message}`);
-    process.exit(1);
+  if (metadataAvailable) {
+    const metadata = JSON.parse(await readFile(join(OUT, "WebClient.metadata.json"), "utf8"));
+    if (!Array.isArray(metadata)) throw new Error("WebClient.metadata.json is not a file list");
+    const files = metadata.filter(entry => {
+      const ok = typeof entry?.path === "string" && entry.path.startsWith("/") && !entry.path.split("/").includes("..");
+      if (!ok) console.warn(`[webblox] skipping bad metadata entry ${JSON.stringify(entry)}`);
+      return ok;
+    });
+    const total = files.reduce((sum, entry) => sum + entry.size, 0);
+    console.log(`[webblox] ${files.length} content files, ${(total / 1e6).toFixed(1)} MB`);
+    const failures = await pool(files, entry =>
+      download(`${base}${encodeURI(entry.path)}`, join(OUT, entry.path), entry.size));
+    if (failures.length) {
+      for (const message of failures) console.error(`[webblox] failed ${message}`);
+      process.exit(1);
+    }
   }
 
   // Same shape the player page reads: flags pinned to the engine they came from,
