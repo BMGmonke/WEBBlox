@@ -49,7 +49,9 @@ async function startImport() {
       } else {
         appendLog(new TextEncoder().encode("\n[webblox] Bundle unchanged; no new commit needed.\n"));
       }
-      await runStep("git", ["push", "origin", "main"], "Upload bundle to GitHub");
+      await runStep("git", ["fetch", "origin", "main"], "Fetch latest GitHub history (local engine files are untouched)");
+      await runStep("git", ["rebase", "origin/main"], "Rebase local bundle commit onto GitHub");
+      await runStep("git", ["push", "origin", "HEAD:main"], "Upload bundle to GitHub");
       importState.exitCode = 0;
       importState.log += "\n[webblox] COMPLETE: CDN client fetched, split, committed, and pushed to GitHub.\n";
     } catch (error) {
