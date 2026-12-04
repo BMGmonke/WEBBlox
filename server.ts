@@ -211,6 +211,53 @@ const server = createServer(async (req, res) => {
       const expectedSize = Math.min(meta.partBytes, meta.size - part * meta.partBytes);
       if (info.size !== expectedSize) throw new Error(`RBXL part ${part + 1} is incomplete: ${info.size}/${expectedSize} bytes.`);
       response = new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream", "content-length": String(info.size) } });
+    } else if (/^\/api\/rbxl\/[a-f0-9]{32}\/scene$/.test(url.pathname) && req.method === "GET") {
+      const id = url.pathname.split("/")[3];
+      const dir = resolve(ROOT, "webblox", "place-parts", id);
+      const meta = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
+      const scenePath = join(dir, "scene.json");
+      try {
+        const cached = await readFile(scenePath, "utf8");
+        response = new Response(cached, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      } catch {
+        if (!Number.isSafeInteger(meta.parts) || meta.parts < 1 || meta.parts > 10000 ||
+            !Number.isSafeInteger(meta.size) || meta.size < 1 || meta.size > 512 * 1024 * 1024 ||
+            !Number.isSafeInteger(meta.partBytes) || meta.partBytes < 1 || meta.partBytes >= 95 * 1024 * 1024) {
+          throw new Error("Invalid or oversized RBXL manifest.");
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        for (let i = 0; i < meta.parts; i++) {
+          const partPath = join(dir, `part-${String(i + 1).padStart(5, "0")}.bin`);
+          const chunk = await readFile(partPath);
+          const expected = Math.min(meta.partBytes, meta.size - i * meta.partBytes);
+          if (chunk.length !== expected) throw new Error(`RBXL part ${i + 1} is incomplete.`);
+          chunks.push(chunk);
+          total += chunk.length;
+        }
+        if (total !== meta.size) throw new Error("RBXL reassembly size mismatch.");
+        const sourcePath = join(dir, "source.rbxl");
+        await Bun.write(sourcePath, Buffer.concat(chunks));
+        const parser = Bun.spawn([
+          "cargo", "run", "--quiet", "--release",
+          "--manifest-path", resolve(ROOT, "tools", "rbxl-parser", "Cargo.toml"),
+          "--", sourcePath
+        ], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(parser.stdout).text(),
+          new Response(parser.stderr).text(),
+          parser.exited
+        ]);
+        if (exitCode !== 0) throw new Error(`rbx-dom parser failed (exit ${exitCode}): ${stderr.slice(-5000)}`);
+        const parsed = JSON.parse(stdout);
+        if (parsed.format !== "webblox-rbxl-dom-v1" || !Array.isArray(parsed.roots)) {
+          throw new Error("rbx-dom returned an invalid DataModel.");
+        }
+        await Bun.write(scenePath, JSON.stringify(parsed));
+        response = new Response(JSON.stringify(parsed), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+      }
+    } else if (url.pathname === "/place-player") {
+      response = new Response(Bun.file(resolve(ROOT, "webblox", "place-player.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/") {
       response = new Response(Bun.file(resolve(ROOT, "webblox", "import.html")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     } else if (url.pathname === "/api/offline-captures" && req.method === "GET") {
