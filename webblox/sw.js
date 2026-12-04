@@ -30,8 +30,8 @@ async function crossOrigin(request, clientId) {
   // Rewrite those versioned engine assets to localhost before any relay.
   if (request.method === "GET" || request.method === "HEAD") {
     const target = new URL(request.url);
-    const engineAsset = target.pathname.match(/^\\/webclient\\/version-[0-9a-f]{16}-RobloxWebClient\\/(.+)$/i);
-    if (/^(?:setup|setup-ak|setup-aws|setup-cfly)\\.rbxcdn\\.com$/i.test(target.hostname) && engineAsset) {
+    const engineAsset = target.pathname.match(/^\/webclient\/version-[0-9a-f]{16}-RobloxWebClient\/(.+)$/i);
+    if (/^(?:setup|setup-ak|setup-aws|setup-cfly)\.rbxcdn\.com$/i.test(target.hostname) && engineAsset) {
       const local = new URL(`engine/${engineAsset[1]}`, SCOPE);
       return fetch(new Request(local, request));
     }
