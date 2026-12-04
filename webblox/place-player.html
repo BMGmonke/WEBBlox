@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>WEBBlox Offline Place Player</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui;background:#090d14;color:#edf3ff}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{position:fixed;inset:12px auto auto 12px;max-width:min(560px,calc(100vw - 24px));padding:12px 14px;background:#111a2bdd;border:1px solid #34445d;border-radius:12px;backdrop-filter:blur(8px)}#title{font-weight:750;font-size:15px}#status{color:#b9c8dd;margin-top:4px;white-space:pre-wrap}#help{color:#91a4bf;font-size:12px;margin-top:6px}#back{color:#bcd4ff}#touch{position:fixed;right:16px;bottom:20px;display:grid;grid-template-columns:repeat(3,54px);gap:6px}#touch button{height:48px;border:1px solid #61738f;border-radius:12px;background:#17243bdc;color:white;font-size:18px;touch-action:none}#touch .up{grid-column:2}#touch .left{grid-column:1;grid-row:2}#touch .down{grid-column:2;grid-row:2}#touch .right{grid-column:3;grid-row:2}#touch .rise{grid-column:1;grid-row:3}#touch .fall{grid-column:3;grid-row:3}@media(pointer:fine){#touch{opacity:.45}}
+</style></head><body>
+<canvas id="view"></canvas>
+<section id="hud"><div id="title">WEBBlox · Offline Place Player</div><div id="status">Loading saved place…</div><div id="help"><a id="back" href="/">← Back</a> · WASD move · Space rise · Ctrl descend · drag to look</div></section>
+<div id="touch"><button class="up" data-key="w">▲</button><button class="left" data-key="a">◀</button><button class="down" data-key="s">▼</button><button class="right" data-key="d">▶</button><button class="rise" data-key=" ">＋</button><button class="fall" data-key="Control">－</button></div>
+<script type="module">
+const canvas=document.querySelector("#view"),status=document.querySelector("#status"),gl=canvas.getContext("webgl",{antialias:true,alpha:false});
+const placeId=new URLSearchParams(location.search).get("id");
+if(!gl){status.textContent="WebGL is unavailable in this browser.";throw new Error("WebGL unavailable");}
+if(!/^[a-f0-9]{32}$/.test(placeId||"")){status.textContent="Missing or invalid saved place ID.";throw new Error("Invalid place ID");}
+const vertex=`attribute vec3 p;uniform mat4 mvp;void main(){gl_Position=mvp*vec4(p,1.0);}`;
+const fragment=`precision mediump float;uniform vec4 tint;void main(){gl_FragColor=tint;}`;
+function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+const cube=[
+-1,-1,-1,1,-1,-1,1,1,-1,-1,-1,-1,1,1,-1,-1,1,-1,
+-1,-1,1,1,1,1,1,-1,1,-1,-1,1,-1,1,1,1,1,1,
+-1,-1,-1,-1,1,-1,-1,1,1,-1,-1,-1,-1,1,1,-1,-1,1,
+1,-1,-1,1,-1,1,1,1,1,1,-1,-1,1,1,1,1,1,-1,
+-1,-1,-1,-1,-1,1,1,-1,1,-1,-1,-1,1,-1,1,1,-1,-1,
+-1,1,-1,1,1,1,-1,1,1,-1,1,-1,1,1,-1,1,1,1
+];
+const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(cube),gl.STATIC_DRAW);
+const posLoc=gl.getAttribLocation(program,"p"),mvpLoc=gl.getUniformLocation(program,"mvp"),tintLoc=gl.getUniformLocation(program,"tint");gl.enableVertexAttribArray(posLoc);gl.vertexAttribPointer(posLoc,3,gl.FLOAT,false,0,0);
+gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
+const V=(v,key)=>v&&typeof v==="object"&&key in v?v[key]:v;
+function vec(v,kind){v=V(v,kind)||v||{};if(Array.isArray(v))return [v[0]||0,v[1]||0,v[2]||0];return [Number(v.x)||0,Number(v.y)||0,Number(v.z)||0];}
+function scalar(v,fallback=0){if(v&&typeof v==="object"){const k=Object.keys(v)[0];v=v[k];}return Number.isFinite(Number(v))?Number(v):fallback;}
+function rgb(v){let c=V(v,"Color3")||V(v,"Color3uint8")||v;if(!c||typeof c!=="object")return [.62,.65,.7];let a=[Number(c.r??c[0]??.62),Number(c.g??c[1]??.65),Number(c.b??c[2]??.7)];if(Math.max(...a)>1)a=a.map(x=>x/255);return a.map(x=>Math.max(0,Math.min(1,x)));}
+const parts=[];
+function walk(node){if(!node)return;const cls=node.className||"",pr=node.properties||{};if(["Part","MeshPart","WedgePart","CornerWedgePart","TrussPart","UnionOperation","Seat","VehicleSeat","SpawnLocation","PartOperation","NegateOperation"].includes(cls)){const sz=vec(pr.Size,"Vector3");let cf=V(pr.CFrame,"CFrame");let p=cf?.position?vec(cf.position):vec(pr.Position,"Vector3");let orient=cf?.orientation;let x=orient?.x?vec(orient.x):[1,0,0],y=orient?.y?vec(orient.y):[0,1,0],z=orient?.z?vec(orient.z):[0,0,1];const transparency=scalar(pr.Transparency);if(transparency<.98&&parts.length<50000)parts.push({p,s:sz.map((n,i)=>Math.max(.02,Math.abs(n||[4,1,2][i]))),x,y,z,c:rgb(pr.Color),a:1-transparency});}for(const child of node.children||[])walk(child);}
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+function perspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),nf=1/(near-far),o=new Float32Array(16);o[0]=f/aspect;o[5]=f;o[10]=(far+near)*nf;o[11]=-1;o[14]=2*far*near*nf;return o;}
+function lookAt(eye,center,up){let z=norm(sub(eye,center)),x=norm(cross(up,z)),y=cross(z,x);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot(x,eye),-dot(y,eye),-dot(z,eye),1]);}
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{let l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+let camera=[0,14,30],yaw=0,pitch=-.25;const keys=new Set();let last=performance.now();
+function model(part){const [sx,sy,sz]=part.s,[x,y,z]=[part.x,part.y,part.z],p=part.p;return new Float32Array([x[0]*sx,x[1]*sx,x[2]*sx,0,y[0]*sy,y[1]*sy,y[2]*sy,0,z[0]*sz,z[1]*sz,z[2]*sz,0,p[0],p[1],p[2],1]);}
+function resize(){const d=Math.min(devicePixelRatio||1,2),w=Math.floor(innerWidth*d),h=Math.floor(innerHeight*d);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}}addEventListener("resize",resize);
+function frame(now){resize();const dt=Math.min(.05,(now-last)/1000);last=now;const speed=22*dt,forward=[Math.sin(yaw),0,-Math.cos(yaw)],right=[Math.cos(yaw),0,Math.sin(yaw)];if(keys.has("w"))camera=camera.map((v,i)=>v+forward[i]*speed);if(keys.has("s"))camera=camera.map((v,i)=>v-forward[i]*speed);if(keys.has("a"))camera=camera.map((v,i)=>v-right[i]*speed);if(keys.has("d"))camera=camera.map((v,i)=>v+right[i]*speed);if(keys.has(" "))camera[1]+=speed;if(keys.has("Control"))camera[1]-=speed;
+const dir=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)],view=lookAt(camera,camera.map((v,i)=>v+dir[i]),[0,1,0]),proj=perspective(Math.PI/3,canvas.width/canvas.height,.1,10000);gl.clearColor(.035,.055,.09,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+for(const part of parts){if(part.a<.05)continue;const mvp=mul(proj,mul(view,model(part)));gl.uniformMatrix4fv(mvpLoc,false,mvp);gl.uniform4f(tintLoc,part.c[0],part.c[1],part.c[2],part.a);gl.drawArrays(gl.TRIANGLES,0,36);}requestAnimationFrame(frame);}
+const pressed=e=>{keys.add(e.currentTarget.dataset.key);e.preventDefault();},released=e=>{keys.delete(e.currentTarget.dataset.key);e.preventDefault();};document.querySelectorAll("#touch button").forEach(b=>{b.addEventListener("pointerdown",pressed);for(const ev of ["pointerup","pointercancel","pointerleave"])b.addEventListener(ev,released);});
+addEventListener("keydown",e=>{keys.add(e.key===" "?" ":e.key==="Control"?"Control":e.key.toLowerCase());if([" ","ArrowUp","ArrowDown"].includes(e.key))e.preventDefault();});addEventListener("keyup",e=>keys.delete(e.key===" "?" ":e.key==="Control"?"Control":e.key.toLowerCase()));
+let dragging=false,px=0,py=0;canvas.addEventListener("pointerdown",e=>{dragging=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener("pointerup",()=>dragging=false);canvas.addEventListener("pointercancel",()=>dragging=false);canvas.addEventListener("pointermove",e=>{if(!dragging)return;const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;yaw-=dx*.005;pitch=Math.max(-1.45,Math.min(1.45,pitch-dy*.005));});
+try{const response=await fetch("/api/rbxl/"+placeId+"/scene",{cache:"no-store"});if(!response.ok)throw new Error(await response.text());const scene=await response.json();for(const root of scene.roots)walk(root);status.textContent="Parsed "+scene.instanceCount.toLocaleString()+" instances · rendering "+parts.length.toLocaleString()+" BaseParts. WASD to explore.\nNote: mesh assets, terrain, scripts and Roblox services are not emulated yet.";if(parts.length){const first=parts[0].p;camera=[first[0],first[1]+12,first[2]+24];}requestAnimationFrame(frame);}catch(error){status.textContent="Could not load this place: "+error.message;}
+</script></body></html>
