@@ -45,9 +45,12 @@ async function cacheGameAsset(requestUrl, response, capture) {
     host.endsWith(".rbxcdn.com");
   if (!relevantHost) return;
   const type = (response.headers.get("content-type") || "application/octet-stream").split(";")[0].trim();
-  if (!/^(image\/|audio\/|video\/|model\/|application\/(?:json|octet-stream|x-[a-z0-9.+-]+|vnd\.[a-z0-9.+-]+))/i.test(type)) return;
+  // Keep the raw response bytes, not just images/audio: Roblox may deliver
+  // meshes, textures, animation data, module bundles and other client assets
+  // as JavaScript, WASM, JSON, XML, or vendor-specific binary types.
+  if (!/^(image\/|audio\/|video\/|model\/|font\/|text\/(?:plain|javascript|xml|css)|application\/(?:json|javascript|wasm|xml|octet-stream|x-[a-z0-9.+-]+|vnd\.[a-z0-9.+-]+))/i.test(type)) return;
   const bytes = await response.clone().arrayBuffer();
-  if (!bytes.byteLength || bytes.byteLength > 15 * 1024 * 1024) return;
+  if (!bytes.byteLength || bytes.byteLength > 64 * 1024 * 1024) return;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(requestUrl));
   const key = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
   try {
