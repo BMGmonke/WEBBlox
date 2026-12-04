@@ -1,7 +1,5 @@
-// Standalone WEBBlox: the server downloads/caches the Roblox WebClient from
-// Roblox's CDN before listening. Browsers receive engine files from localhost.
+// Standalone WEBBlox: localhost importer + offline engine host.
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { logging, server as wisp } from "@mercuryworkshop/wisp-js/server";
@@ -11,27 +9,36 @@ const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || "127.0.0.1";
 const engineDir = resolve(import.meta.dir, "webblox", "engine");
 
-// Fetch the engine on the server only when it is absent or incomplete.
-// The fetcher resumes valid files, then the browser is served the local cache.
-let engineReady = false;
-try {
-  engineReady = JSON.parse(await readFile(resolve(engineDir, "version.json"), "utf8")).complete === true;
-} catch {}
-if (!engineReady) {
-  console.log("[webblox] engine cache missing/incomplete; fetching from Roblox CDN on the server...");
-  const fetcher = Bun.spawn(["node", resolve(import.meta.dir, "scripts", "fetch-webblox.mjs")], {
-    cwd: import.meta.dir,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  const status = await fetcher.exited;
-  if (status !== 0) {
-    console.error(`[webblox] engine fetch failed (exit ${status}); server not started`);
-    process.exit(status || 1);
-  }
+let importState = { running: false, exitCode: null as number | null, log: "" };
+
+function appendLog(chunk: Uint8Array) {
+  importState.log += new TextDecoder().decode(chunk);
+  if (importState.log.length > 60000) importState.log = importState.log.slice(-60000);
 }
 
-// Wisp is only allowed to reach Roblox hosts on HTTPS; it is not an open proxy.
+async function startImport() {
+  if (importState.running) return false;
+  importState = { running: true, exitCode: null, log: "[webblox] Import started.\n" };
+  const child = Bun.spawn(["node", resolve(import.meta.dir, "scripts", "fetch-webblox.mjs")], {
+    cwd: import.meta.dir,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const collect = async (stream: ReadableStream<Uint8Array>) => {
+    for await (const chunk of stream) appendLog(chunk);
+  };
+  void (async () => {
+    await Promise.all([collect(child.stdout), collect(child.stderr)]);
+    importState.exitCode = await child.exited;
+    importState.running = false;
+    importState.log += importState.exitCode === 0
+      ? "\n[webblox] Import complete. Engine is stored in webblox/engine/.\n"
+      : `\n[webblox] Import failed with exit code ${importState.exitCode}.\n`;
+  })();
+  return true;
+}
+
+// Wisp is restricted to Roblox HTTPS hosts; it is not an open proxy.
 wisp.options.hostname_whitelist = [/(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i];
 wisp.options.port_whitelist = [443];
 logging.set_level(logging.WARN);
@@ -45,8 +52,15 @@ const handleBlox = createBloxHandler({
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   let response: Response;
-  if (url.pathname === "/" || url.pathname === BLOX_PREFIX.slice(0, -1)) {
-    response = new Response(null, { status: 308, headers: { location: `${BLOX_PREFIX}${url.search}` } });
+  if (url.pathname === "/") {
+    response = new Response(Bun.file(resolve(import.meta.dir, "webblox", "import.html")), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    });
+  } else if (url.pathname === "/api/import" && req.method === "POST") {
+    const started = await startImport();
+    response = Response.json({ started, ...importState }, { status: started ? 202 : 409 });
+  } else if (url.pathname === "/api/import-status" && req.method === "GET") {
+    response = Response.json(importState);
   } else if (url.pathname.startsWith(BLOX_PREFIX)) {
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) if (typeof value === "string") headers.set(name, value);
@@ -66,4 +80,4 @@ server.on("upgrade", (req, socket, head) => {
   else socket.destroy();
 });
 
-server.listen(PORT, HOST, () => console.log(`[webblox] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}/blox/`));
+server.listen(PORT, HOST, () => console.log(`[webblox] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}/`));
