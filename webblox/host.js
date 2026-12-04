@@ -453,8 +453,10 @@ async function searchGames(query) {
 }
 
 function play(placeId) {
-  const url = new URL(location.href);
-  url.search = `?placeId=${placeId}`;
+  // First offline-game milestone: all game selections launch the local baseplate.
+  // Keep the requested place id in the URL for the later offline-game library.
+  const url = new URL("offline-baseplate.html", ROOT);
+  url.searchParams.set("sourcePlaceId", placeId);
   location.assign(url);
 }
 
