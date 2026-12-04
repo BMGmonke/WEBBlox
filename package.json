@@ -9,7 +9,8 @@
     "test": "bun test",
     "typecheck": "tsc",
     "inspect:webclient": "node scripts/inspect-webclient.mjs",
-    "pack:webclient": "node scripts/webclient-bundle.mjs pack"
+    "pack:webclient": "node scripts/webclient-bundle.mjs pack",
+    "install:play-runtime": "node scripts/install-rustudio-web.mjs"
   },
   "dependencies": {
     "@mercuryworkshop/epoxy-transport": "3.0.1",
