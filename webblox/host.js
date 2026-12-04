@@ -278,7 +278,7 @@ async function upstream({ url, method, headers, body }) {
 
   // Cache successful public game-content downloads locally. Never send cookies
   // or request headers to the capture endpoint; strip query strings server-side.
-  if (method === "GET" && response.status === 200 && /(^|\\.)rbxcdn\\.com$/i.test(target.hostname) && data.byteLength) {
+  if (method === "GET" && response.status === 200 && /(^|\.)rbxcdn\.com$/i.test(target.hostname) && data.byteLength) {
     void fetch("/api/capture-asset", {
       method: "POST",
       headers: {
