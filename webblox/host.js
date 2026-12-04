@@ -575,6 +575,26 @@ function installRuntimeEnhancements() {
   console.info("[blox] runtime capabilities:", window.__WEBBLOX_CAPABILITIES__);
 }
 
+async function loadRuntimeReport() {
+  try {
+    const response = await fetch(\`${ENGINE_BASE}/runtime-capabilities.json\`, { cache: "no-store" });
+    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    const report = await response.json();
+    window.__WEBBLOX_RUNTIME_REPORT__ = report;
+    console.info("[blox] downloaded-client runtime report:", report);
+    if (!report.pthreadSupportDetected) {
+      console.warn("[blox] this Roblox WebClient build has no detected pthread runtime; multiple CPU cores cannot be enabled by a host-page setting.");
+    }
+    if (!report.webgpuRuntimeDetected) {
+      console.warn("[blox] no WebGPU runtime marker found in this WebClient build; navigator.gpu alone does not switch the renderer.");
+    }
+    return report;
+  } catch (error) {
+    console.warn("[blox] runtime report unavailable; run the WebClient fetch script again:", error);
+    return null;
+  }
+}
+
 async function boot() {
   if (!window.crossOriginIsolated) {
     throw new Error("This page is not cross-origin isolated, so the engine cannot use shared memory.");
@@ -590,6 +610,7 @@ async function boot() {
   await ensureSession();
   say("Starting…");
   installRuntimeEnhancements();
+  await loadRuntimeReport();
   // What Roblox's WasmLoader.js leaves behind for WasmPlayer.js. channel null
   // keeps the engine on the production flags and channel.
   window.__wasmLoaderContext = { engineBase: ENGINE_BASE, channel: null, server: "prod" };
