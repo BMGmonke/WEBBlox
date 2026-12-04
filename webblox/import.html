@@ -18,11 +18,11 @@ small{color:#98a5b6}
 </head>
 <body><main>
 <h1>WEBBlox CDN Importer</h1>
-<p>One click: fetch the official Roblox WebClient and its content directly from Roblox's CDN, split the bundle into three GitHub-safe parts, commit it, and push it to <code>BMGmonke/WEBBlox</code>. No browser capture, localhost download source, or manual Git commands.</p>
+<p>One click: fetch a completely fresh Roblox WebClient, collect its content, split the bundle into three GitHub-safe parts, commit it, and push it to <code>BMGmonke/WEBBlox</code>. If Roblox blocks the CDN metadata file, the importer uses the matching archived filesystem index and complete build instead. No browser capture, localhost download source, or manual Git commands.</p>
 <button id="import">Fetch CDN + Upload to GitHub</button><a href="/blox/">Open WEBBlox</a>
 <div id="status">Ready. Press the button to fetch and publish the client.</div>
 <pre id="log">Waiting…</pre>
-<small>The importer uses the Git credentials configured for this local WEBBlox checkout. Your original downloaded engine remains in <code>webblox/engine/</code>.</small>
+<small>The importer uses the Git credentials configured for this local WEBBlox checkout. Starting a fresh import replaces the old local engine; the importer page itself works before any engine has been downloaded.</small>
 </main>
 <script>
 const button=document.querySelector("#import"),status=document.querySelector("#status"),log=document.querySelector("#log");
