@@ -49,7 +49,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Base64;
+import android.util.Base64;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -257,6 +257,7 @@ public class MainActivity extends Activity {
         final long endAt = System.currentTimeMillis() + 30000L;
         final WebView web = current();
         final String pageUrl = web.getUrl() == null ? "about:blank" : web.getUrl();
+        final String captureUserAgent = web.getSettings().getUserAgentString();
         status.setText("Capturing loaded resources · 30 seconds");
         String js = "(function(){const urls=new Set();const add=u=>{try{if(u){const x=new URL(u,location.href);if(x.protocol==='http:'||x.protocol==='https:')urls.add(x.href)}}catch(e){}};" +
                 "document.querySelectorAll('[src],[href],[poster],[srcset]').forEach(e=>['src','href','poster'].forEach(a=>add(e.getAttribute(a))));" +
@@ -267,7 +268,7 @@ public class MainActivity extends Activity {
             try {
                 Object parsed = new JSONTokener(value).nextValue();
                 JSONObject snapshot = new JSONObject(String.valueOf(parsed));
-                worker.execute(() -> captureWorker(snapshot, pageUrl, endAt));
+                worker.execute(() -> captureWorker(snapshot, pageUrl, captureUserAgent, endAt));
             } catch (Exception e) {
                 captureRunning = false;
                 runOnUiThread(() -> { status.setText("Capture failed · page snapshot unavailable"); toast("Could not capture this page"); });
@@ -275,7 +276,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void captureWorker(JSONObject snapshot, String pageUrl, long endAt) {
+    private void captureWorker(JSONObject snapshot, String pageUrl, String userAgent, long endAt) {
         try {
             String html = snapshot.optString("html", "");
             String title = snapshot.optString("title", "website");
@@ -286,16 +287,17 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < list.length() && i < MAX_RESOURCE_COUNT && System.currentTimeMillis() < endAt; i++) {
                     String resource = list.optString(i, "");
                     if (resource.isEmpty() || resource.equals(pageUrl) || embedded.containsKey(resource)) continue;
-                    byte[] bytes = fetchResource(resource, pageUrl, endAt);
+                    byte[] bytes = fetchResource(resource, pageUrl, userAgent, endAt);
                     if (bytes == null || bytes.length == 0) continue;
                     totalBytes += bytes.length;
                     if (totalBytes > MAX_CAPTURE_BYTES) break;
                     String mime = lastMime;
                     String dataUri = "data:" + (mime == null ? "application/octet-stream" : mime) +
-                            ";base64," + Base64.getEncoder().encodeToString(bytes);
+                            ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
                     embedded.put(resource, dataUri);
                 }
             }
+            while (System.currentTimeMillis() < endAt) Thread.sleep(Math.min(150L, endAt - System.currentTimeMillis()));
             for (Map.Entry<String, String> entry : embedded.entrySet()) {
                 html = html.replace(entry.getKey(), entry.getValue());
             }
@@ -314,7 +316,7 @@ public class MainActivity extends Activity {
     }
 
     private volatile String lastMime = "application/octet-stream";
-    private byte[] fetchResource(String resource, String referer, long endAt) {
+    private byte[] fetchResource(String resource, String referer, String userAgent, long endAt) {
         HttpURLConnection connection = null;
         try {
             URL url = new URL(resource);
@@ -324,7 +326,7 @@ public class MainActivity extends Activity {
             connection.setReadTimeout(3500);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestMethod("GET");
-            connection.setRequestProperty("User-Agent", current().getSettings().getUserAgentString());
+            connection.setRequestProperty("User-Agent", userAgent);
             connection.setRequestProperty("Accept", "*/*");
             connection.setRequestProperty("Referer", referer);
             String cookie = CookieManager.getInstance().getCookie(resource);
