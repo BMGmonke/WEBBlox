@@ -882,11 +882,11 @@ async function boot() {
   }
   say("Connecting…");
   await controlled();
-  await transport;
   const placeId = new URLSearchParams(location.search).get("placeId");
-  // The engine only joins experiences: without a place it logs "no startup
-  // place id" and exits, so pick one here first.
+  // The launcher is local UI; don't make it wait for a remote Wisp socket.
+  // Search opens the transport on demand, while game joins connect below.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
+  await transport;
   if (placeId === "94794449272305") await askForAssetCapture(placeId);
   say("Checking your Roblox session…");
   await ensureSession();
