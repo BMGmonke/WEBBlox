@@ -443,7 +443,13 @@ async function robloxJson(url) {
   // Roblox limits requests per IP, and the IP it sees is the Wisp server's.
   if (result.status === 429) throw new Error(`Roblox is rate-limiting the Wisp server (${WISP}). Try again in a minute, or open this page with ?wisp=<another server>.`);
   if (result.status !== 200) throw new Error(`Roblox answered HTTP ${result.status}`);
-  return JSON.parse(new TextDecoder().decode(result.body));
+  // Upstream responses are streamed to avoid buffering large CDN assets.
+  // Search/API JSON is small, so consume its stream before TextDecoder.
+  const bytes = result.body instanceof ReadableStream
+    ? await new Response(result.body).arrayBuffer()
+    : result.body;
+  if (!bytes) throw new Error("Roblox returned an empty response body");
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 async function searchGames(query) {
