@@ -1,5 +1,6 @@
 // Standalone WEBBlox: CDN importer + offline engine host.
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import { resolve, join } from "node:path";
 import { Readable } from "node:stream";
 import { createWriteStream } from "node:fs";
@@ -512,9 +513,8 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   // Rustudio's WebSocket relays use root-relative paths such as /__rbx_ws.
-  const upstream = require("node:net").connect(8088, "127.0.0.1");
+  const upstream = connect(8088, "127.0.0.1");
   upstream.on("connect", () => {
-    const lines = String(req.url || "/").split("?");
     const requestLine = `${req.method || "GET"} ${req.url || "/"} HTTP/${req.httpVersion}`;
     const headers = Object.entries(req.headers)
       .filter(([name]) => name.toLowerCase() !== "host")
