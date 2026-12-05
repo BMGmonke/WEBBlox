@@ -467,4 +467,21 @@ const server = createServer(async (req, res) => {
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (response.body) Readable.fromWeb(response.body as never).pipe(res); else res.end();
 });
+// Wisp is the WebClient's outbound network transport. HTTP createServer
+// does not handle WebSocket upgrades automatically; without this listener
+// every /wisp/ handshake is closed before Epoxy can connect.
+server.on("upgrade", (req, socket, head) => {
+  let pathname = "/";
+  try { pathname = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`).pathname; }
+  catch { socket.destroy(); return; }
+  if (pathname !== "/wisp/") {
+    socket.end("HTTP/1.1 404 Not Found\\r\\nConnection: close\\r\\n\\r\\n");
+    return;
+  }
+  // wisp-js checks the raw URL suffix to distinguish Wisp from legacy WS
+  // proxy routes. Normalize query strings to the exact trailing-slash path.
+  req.url = "/wisp/";
+  wisp.routeRequest(req, socket, head);
+});
+
 server.listen(PORT, HOST, () => console.log(`[webblox] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}/`));
