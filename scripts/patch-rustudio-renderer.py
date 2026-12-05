@@ -53,4 +53,21 @@ replace_once(
         ];'''
 )
 
-print("Applied WEBBlox mobile render-scale and ViewportFrame target patches.")
+
+replace_once(
+    "crates/rustudio-engine/src/gui_walk.rs",
+    '''    fn viewport_frame(&mut self, r: Ref, rect: Rect, me: &Down) {
+        let d = self.input.doc;
+        if d.workspace().is_some_and(|w| d.is_ancestor(w, r)) {
+            return;
+        }
+        let it = num(d, r, "ImageTransparency", 0.0);''',
+    '''    fn viewport_frame(&mut self, r: Ref, rect: Rect, me: &Down) {
+        let d = self.input.doc;
+        // WEBBlox Studio also renders ViewportFrames inside Workspace
+        // SurfaceGuis and BillboardGuis. Their WorldModel descendants are
+        // collected by the dedicated viewport scene and composited here.
+        let it = num(d, r, "ImageTransparency", 0.0);'''
+)
+
+print("Applied WEBBlox mobile render-scale and ViewportFrame rendering patches.")
