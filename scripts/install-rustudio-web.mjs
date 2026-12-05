@@ -62,7 +62,7 @@ const tempRoot = await mkdtemp(join(tmpdir(), "webblox-rustudio-"));
 const archive = join(tempRoot, "rustudio-web.tar.gz");
 const extracted = join(tempRoot, "runtime");
 try {
-  console.log("[webblox] Downloading Rustudio Web v0.9.0 (about 51 MB)...");
+  console.log("[webblox] Downloading the patched Rustudio Web renderer (about 51 MB)...");
   const response = await fetch(URL, { redirect: "follow" });
   if (!response.ok || !response.body) throw new Error(`Release download failed: HTTP ${response.status}`);
   await pipeline(Readable.fromWeb(response.body), createWriteStream(archive));
