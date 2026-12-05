@@ -507,7 +507,7 @@ function showLauncher() {
       <button type="button" class="tab active" data-tab="search" aria-selected="true">Search games</button>
       <button type="button" class="tab" data-tab="offline" aria-selected="false">Offline</button>
     </nav>
-    <p class="rustudio-launch"><a href="http://127.0.0.1:8088/?max_tex=2048" target="_blank" rel="noopener noreferrer">Open WEBBlox Studio (made with RUSTUDIO)</a> <span>Opens the local playable runtime with the mobile texture-limit fix.</span></p>
+    <p class="rustudio-launch"><a href="http://127.0.0.1:8088/?max_tex=4096" target="_blank" rel="noopener noreferrer">Open WEBBlox Studio (made with RUSTUDIO)</a> <span>Opens the local playable runtime with the mobile texture-limit fix.</span></p>
     <section class="launcher-panel" data-panel="search">
       <form role="search">
         <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
