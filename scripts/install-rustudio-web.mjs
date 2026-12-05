@@ -69,7 +69,7 @@ try {
   const sumsResponse = await fetch(SUMS_URL, { redirect: "follow" });
   if (!sumsResponse.ok) throw new Error(`WEBBlox renderer build is not published yet: SHA256SUMS HTTP ${sumsResponse.status}`);
   const sums = await sumsResponse.text();
-  const expected = sums.match(/^([a-f0-9]{64})\\s+\\*?rustudio-web\\.tar\\.gz\\s*$/m)?.[1];
+  const expected = sums.match(/^([a-f0-9]{64})\s+\*?rustudio-web\.tar\.gz\s*$/m)?.[1];
   if (!expected) throw new Error("WEBBlox renderer release has no valid rustudio-web.tar.gz checksum.");
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
