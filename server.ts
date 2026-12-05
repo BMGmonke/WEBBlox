@@ -142,6 +142,48 @@ async function installBundledEngine() {
 
 await installBundledEngine();
 
+// Reverse-proxy Rustudio under the WEBBlox origin. The runtime still listens
+// on loopback:8088, while browsers use /studio/ on the main :8080 origin.
+const STUDIO_ORIGIN = "http://127.0.0.1:8088";
+async function proxyStudio(req: import("node:http").IncomingMessage, url: URL) {
+  const path = url.pathname === "/studio" ? "/" :
+    url.pathname.startsWith("/studio/") ? url.pathname.slice("/studio".length) : url.pathname;
+  const target = new URL(path + url.search, STUDIO_ORIGIN);
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (typeof value === "string" && !["host", "connection", "content-length", "accept-encoding"].includes(name.toLowerCase())) {
+      headers.set(name, value);
+    }
+  }
+  headers.set("accept-encoding", "identity");
+  const method = (req.method || "GET").toUpperCase();
+  const init: RequestInit & { duplex?: "half" } = { method, headers, redirect: "manual" };
+  if (method !== "GET" && method !== "HEAD") {
+    init.body = Readable.toWeb(req) as ReadableStream;
+    init.duplex = "half";
+  }
+  const upstream = await fetch(target, init);
+  const outHeaders = new Headers(upstream.headers);
+  outHeaders.delete("content-length");
+  outHeaders.delete("content-encoding");
+  outHeaders.set("cache-control", "no-store");
+  const type = outHeaders.get("content-type") || "";
+  let body: BodyInit | null = upstream.body;
+  if (type.includes("text/html")) {
+    let html = await upstream.text();
+    if (!/<base\\s/i.test(html)) {
+      html = html.replace(/<head([^>]*)>/i, '<head$1><base href="/studio/">');
+    }
+    body = html;
+    outHeaders.delete("content-length");
+  }
+  const location = outHeaders.get("location");
+  if (location?.startsWith(STUDIO_ORIGIN + "/")) {
+    outHeaders.set("location", location.slice(STUDIO_ORIGIN.length));
+  }
+  return new Response(body, { status: upstream.status, statusText: upstream.statusText, headers: outHeaders });
+}
+
 // Actual browser RBXL player: Rustudio Web runs its own WASM Luau, physics,
 // client/server simulation and WebGPU/WebGL2 renderer on a separate localhost port.
 const rustudioDir = resolve(ROOT, "webblox", "rustudio-web");
@@ -171,7 +213,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   let response: Response;
   try {
-    if (url.pathname === "/api/rbxl" && req.method === "GET") {
+    if (url.pathname === "/studio" || url.pathname.startsWith("/studio/") ||
+        (url.pathname !== "/" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith(BLOX_PREFIX))) {
+      response = await proxyStudio(req, url);
+    } else if (url.pathname === "/api/rbxl" && req.method === "GET") {
       const root = resolve(ROOT, "webblox", "place-parts");
       const places: any[] = [];
       try {
@@ -462,6 +507,23 @@ const server = createServer(async (req, res) => {
   if (response.body) Readable.fromWeb(response.body as never).pipe(res); else res.end();
 });
 server.on("upgrade", (req, socket, head) => {
-  if (req.url?.startsWith("/wisp/")) wisp.routeRequest(req, socket, head); else socket.destroy();
+  if (req.url?.startsWith("/wisp/")) {
+    wisp.routeRequest(req, socket, head);
+    return;
+  }
+  // Rustudio's WebSocket relays use root-relative paths such as /__rbx_ws.
+  const upstream = require("node:net").connect(8088, "127.0.0.1");
+  upstream.on("connect", () => {
+    const lines = String(req.url || "/").split("?");
+    const requestLine = `${req.method || "GET"} ${req.url || "/"} HTTP/${req.httpVersion}`;
+    const headers = Object.entries(req.headers)
+      .filter(([name]) => name.toLowerCase() !== "host")
+      .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(", ") : value}`);
+    upstream.write(requestLine + "\\r\\n" + headers.join("\\r\\n") + "\\r\\n\\r\\n");
+    if (head.length) upstream.write(head);
+    socket.pipe(upstream).pipe(socket);
+  });
+  upstream.on("error", () => socket.destroy());
+  socket.on("error", () => upstream.destroy());
 });
 server.listen(PORT, HOST, () => console.log(`[webblox] http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}/`));
