@@ -16,7 +16,7 @@ const RENDERER_TAG = "rustudio-renderer-fix";
 const RELEASE_BASE = `https://github.com/BMGmonke/WEBBlox/releases/download/${RENDERER_TAG}`;
 const URL = `${RELEASE_BASE}/rustudio-web.tar.gz`;
 const SUMS_URL = `${RELEASE_BASE}/SHA256SUMS`;
-const BUILD_MARKER = "webblox-rustudio-renderer-fix-v2";
+const BUILD_MARKER = "webblox-rustudio-renderer-fix-v3";
 async function applyBranding(root) {
   const indexPath = join(root, "dist", "index.html");
   let html = await readFile(indexPath, "utf8");
