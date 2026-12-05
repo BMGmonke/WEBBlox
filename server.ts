@@ -215,7 +215,11 @@ const server = createServer(async (req, res) => {
   let response: Response;
   try {
     if (url.pathname === "/studio" || url.pathname.startsWith("/studio/") ||
-        (url.pathname !== "/" && !url.pathname.startsWith("/api/") && !url.pathname.startsWith(BLOX_PREFIX))) {
+        url.pathname.startsWith("/__rbx/") || url.pathname === "/__health" ||
+        url.pathname === "/__rbx_health" || url.pathname.startsWith("/rbx-assets/") ||
+        url.pathname.startsWith("/__diag") || url.pathname.startsWith("/__debug_log") ||
+        url.pathname.startsWith("/__mcp") || url.pathname.startsWith("/.well-known/oauth-") ||
+        url.pathname === "/.well-known/openid-configuration") {
       response = await proxyStudio(req, url);
     } else if (url.pathname === "/api/rbxl" && req.method === "GET") {
       const root = resolve(ROOT, "webblox", "place-parts");
