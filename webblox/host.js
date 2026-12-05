@@ -258,7 +258,12 @@ async function upstream({ url, method, headers, body }) {
       );
     }),
   ]).finally(() => clearTimeout(timer));
-  let data = await new Response(response.body).arrayBuffer();
+  // Keep large CDN assets streaming across the page/service-worker bridge.
+  // Only the small game-join JSON needs buffering because we rewrite gameFqdn.
+  let data = response.body;
+  if (gameJoin && response.status === 200) {
+    data = withGameFqdn(await new Response(data).arrayBuffer());
+  }
 
   let jar = null;
   const kept = [];
@@ -274,7 +279,6 @@ async function upstream({ url, method, headers, body }) {
     }
   }
   if (jar) writeJar(jar);
-  if (gameJoin && response.status === 200) data = withGameFqdn(data);
 
   return { status: response.status, statusText: response.statusText, headers: kept, body: data };
 }
@@ -285,7 +289,20 @@ navigator.serviceWorker.addEventListener("message", async (event) => {
   const [port] = event.ports;
   try {
     const result = await upstream(message);
-    port.postMessage({ ok: true, ...result }, [result.body]);
+    if (result.body instanceof ReadableStream) {
+      try {
+        port.postMessage({ ok: true, ...result }, [result.body]);
+      } catch (error) {
+        // Older browsers may not support transferable streams. Fall back to
+        // buffering only on those clients rather than breaking the request.
+        const body = await new Response(result.body).arrayBuffer();
+        port.postMessage({ ok: true, ...result, body }, [body]);
+      }
+    } else if (result.body) {
+      port.postMessage({ ok: true, ...result }, [result.body]);
+    } else {
+      port.postMessage({ ok: true, ...result });
+    }
   } catch (error) {
     console.error("[blox] relay failed:", message.method, message.url, error);
     port.postMessage({ ok: false, error: String(error?.message || error) });
