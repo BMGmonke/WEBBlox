@@ -17,7 +17,7 @@ const SHA256 = "f218d520f730db0eee98132151bfcb68b54c2e43ba02d69ab59ccc1159165d74
 async function applyBranding(root) {
   const indexPath = join(root, "dist", "index.html");
   let html = await readFile(indexPath, "utf8");
-  html = html.replace(/<title>[^<]*<\\/title>/i, "<title>WEBBlox Studio (made with RUSTUDIO)</title>");
+  html = html.replace(/<title>[^<]*<\/title>/i, "<title>WEBBlox Studio (made with RUSTUDIO)</title>");
   const marker = "WEBBLOX_STUDIO_BRANDING";
   if (!html.includes(marker)) {
     const badge = `<!-- ${marker} -->
@@ -26,8 +26,8 @@ async function applyBranding(root) {
 #webblox-studio-brand small{font-weight:400;color:#b9c8da}
 </style>
 <div id="webblox-studio-brand">WEBBlox Studio <small>(made with RUSTUDIO)</small></div>`;
-    if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, badge + "\\n</body>");
-    else html += "\\n" + badge;
+    if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, badge + "\n</body>");
+    else html += "\n" + badge;
   }
   await writeFile(indexPath, html);
 }
