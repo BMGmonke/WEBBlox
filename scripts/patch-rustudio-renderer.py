@@ -37,6 +37,18 @@ replace_once(
 
 replace_once(
     "crates/rustudio-engine/src/gui_walk.rs",
+    '''        if d.workspace().is_some_and(|w| d.is_ancestor(w, r)) {
+            return;
+        }
+''',
+    '''        // ViewportFrames under Workspace are valid, especially inside
+        // SurfaceGui and BillboardGui. They need their own render target just
+        // like ViewportFrames under PlayerGui; do not silently skip them.
+'''
+)
+
+replace_once(
+    "crates/rustudio-engine/src/gui_walk.rs",
     '''let size = [(rect.width() * self.ctx.pixels_per_point()).ceil().clamp(1.0, 4096.0) as u32,
                     (rect.height() * self.ctx.pixels_per_point()).ceil().clamp(1.0, 4096.0) as u32];''',
     '''// Match the 3D viewport's configured resolution. ViewportFrames are
@@ -53,4 +65,4 @@ replace_once(
         ];'''
 )
 
-print("Applied WEBBlox mobile render-scale and ViewportFrame target patches.")
+print("Applied WEBBlox mobile render-scale, ViewportFrame target sizing, and Workspace ViewportFrame rendering patches.")
