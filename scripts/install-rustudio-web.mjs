@@ -62,15 +62,23 @@ const tempRoot = await mkdtemp(join(tmpdir(), "webblox-rustudio-"));
 const archive = join(tempRoot, "rustudio-web.tar.gz");
 const extracted = join(tempRoot, "runtime");
 try {
-  console.log("[webblox] Downloading the patched Rustudio Web renderer (about 51 MB)...");
-  const response = await fetch(URL, { redirect: "follow" });
-  if (!response.ok || !response.body) throw new Error(`Release download failed: HTTP ${response.status}`);
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(archive));
-  const sumsResponse = await fetch(SUMS_URL, { redirect: "follow" });
-  if (!sumsResponse.ok) throw new Error(`WEBBlox renderer build is not published yet: SHA256SUMS HTTP ${sumsResponse.status}`);
+  console.log("[webblox] Waiting for the patched Rustudio Web renderer build...");
+  let sumsResponse;
+  for (let attempt = 0; attempt < 180; attempt++) {
+    sumsResponse = await fetch(SUMS_URL, { redirect: "follow" });
+    if (sumsResponse.ok) break;
+    if (sumsResponse.status !== 404) throw new Error(`Renderer release lookup failed: HTTP ${sumsResponse.status}`);
+    if (attempt === 179) throw new Error("Renderer build did not finish within 30 minutes; check the WEBBlox Actions run.");
+    if (attempt % 6 === 0) console.log("[webblox] Renderer WASM is still compiling; waiting...");
+    await new Promise(resolvePromise => setTimeout(resolvePromise, 10000));
+  }
   const sums = await sumsResponse.text();
   const expected = sums.match(/^([a-f0-9]{64})\s+\*?rustudio-web\.tar\.gz\s*$/m)?.[1];
   if (!expected) throw new Error("WEBBlox renderer release has no valid rustudio-web.tar.gz checksum.");
+  console.log("[webblox] Downloading the patched renderer...");
+  const response = await fetch(URL, { redirect: "follow" });
+  if (!response.ok || !response.body) throw new Error(`Release download failed: HTTP ${response.status}`);
+  await pipeline(Readable.fromWeb(response.body), createWriteStream(archive));
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
   const actual = hash.digest("hex");
