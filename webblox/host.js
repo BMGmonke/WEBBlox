@@ -507,7 +507,7 @@ function showLauncher() {
       <button type="button" class="tab active" data-tab="search" aria-selected="true">Search games</button>
       <button type="button" class="tab" data-tab="offline" aria-selected="false">Offline</button>
     </nav>
-    <p class="rustudio-launch"><a href="http://127.0.0.1:8088/?max_tex=4096" target="_blank" rel="noopener noreferrer">Open WEBBlox Studio (made with RUSTUDIO)</a> <span>Opens the local playable runtime with the mobile texture-limit fix.</span></p>
+    <p class="rustudio-launch"><a href="http://127.0.0.1:8088/?max_tex=2048" target="_blank" rel="noopener noreferrer">Open WEBBlox Studio (made with RUSTUDIO)</a> <span>Opens the local playable runtime with the mobile texture-limit fix.</span></p>
     <section class="launcher-panel" data-panel="search">
       <form role="search">
         <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
@@ -748,13 +748,17 @@ function installRuntimeEnhancements() {
     button.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
   });
   const canvas = document.getElementById("canvas");
-  // Keep the drawing buffer at the device's native pixel resolution, not just
-  // CSS pixels. ResizeObserver follows mobile viewport and orientation changes.
+  // Bound mobile GPU fill-rate and memory bandwidth: native phone DPR can
+  // exceed 2.5x, multiplying the WebClient drawing-buffer cost. Keep desktop
+  // crisp, use a balanced 1.5x mobile buffer, and allow ?quality=full to opt out.
+  const nativeDpr = window.devicePixelRatio || 1;
+  const mobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const fullResolution = new URLSearchParams(location.search).get("quality") === "full";
+  const renderDpr = fullResolution ? nativeDpr : Math.min(nativeDpr, mobileDevice ? 1.5 : 2);
   const resizeCanvas = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(rect.width * dpr));
-    const height = Math.max(1, Math.round(rect.height * dpr));
+    const width = Math.max(1, Math.round(rect.width * renderDpr));
+    const height = Math.max(1, Math.round(rect.height * renderDpr));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
   };
@@ -768,7 +772,7 @@ function installRuntimeEnhancements() {
     webgpuAdapter: false,
     sharedMemoryAvailable: window.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined",
     hardwareConcurrency: navigator.hardwareConcurrency || 1,
-    devicePixelRatio: window.devicePixelRatio || 1,
+    devicePixelRatio: renderDpr,
     screenWidth: window.screen?.width || window.innerWidth,
     screenHeight: window.screen?.height || window.innerHeight,
     canvasWidth: canvas.width,
