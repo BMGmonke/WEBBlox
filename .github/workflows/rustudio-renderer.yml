@@ -1,0 +1,85 @@
+name: Build WEBBlox Rustudio renderer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/patch-rustudio-renderer.py"
+      - ".github/workflows/rustudio-renderer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: webblox-rustudio-renderer
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout WEBBlox
+        uses: actions/checkout@v5
+
+      - name: Checkout pinned Rustudio source
+        uses: actions/checkout@v5
+        with:
+          repository: rustudio-org/rustudio
+          ref: v0.9.0
+          path: rustudio-src
+
+      - name: Install Rust WebAssembly toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rustudio-src -> rustudio-src/target
+
+      - name: Install WASI SDK, Trunk and packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y brotli rsync
+          mkdir -p "$HOME/.local"
+          curl -fsSL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz \
+            | tar -xz -C "$HOME/.local"
+          mv "$HOME/.local/wasi-sdk-34.0-x86_64-linux" "$HOME/.local/wasi-sdk"
+          curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C /tmp
+          sudo install /tmp/trunk /usr/local/bin/trunk
+
+      - name: Patch renderer source
+        run: python3 scripts/patch-rustudio-renderer.py rustudio-src
+
+      - name: Build optimized Rustudio WebAssembly
+        working-directory: rustudio-src
+        env:
+          WASI_SDK_PATH: ${{ github.workspace }}/../.local/wasi-sdk
+        run: |
+          export WASI_SDK_PATH="$HOME/.local/wasi-sdk"
+          trunk build --release
+
+      - name: Package self-hosted browser runtime
+        working-directory: rustudio-src
+        run: |
+          tools/web/package.sh dist dist/rustudio-web.tar.gz
+          cd dist
+          sha256sum rustudio-web.tar.gz > SHA256SUMS
+
+      - name: Publish renderer runtime for WEBBlox installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: rustudio-renderer-fix
+        run: |
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" \
+            rustudio-src/dist/rustudio-web.tar.gz \
+            rustudio-src/dist/SHA256SUMS \
+            --title "WEBBlox Rustudio renderer fix" \
+            --notes "Custom Rustudio Web v0.9.0 build: mobile 3D render scaling is enabled by default and ViewportFrame targets follow the same resolution setting. Source patch is scripts/patch-rustudio-renderer.py." \
+            --prerelease
