@@ -487,6 +487,8 @@ function showLauncher() {
     .launcher-tabs{display:flex;gap:8px;margin:0 0 16px}
     .launcher-tabs .tab{border:1px solid #3b4658;border-radius:9px;padding:10px 15px;background:#202936;color:#dce6f5;font:600 14px system-ui}
     .launcher-tabs .tab.active{background:#315b91;border-color:#568bd0;color:white}
+    .rustudio-launch{margin:0 0 16px;font:13px/1.5 system-ui;color:#aebbd0}
+    .rustudio-launch a{display:inline-block;margin-right:8px;padding:9px 13px;border-radius:9px;background:#315b91;color:#fff;text-decoration:none;font-weight:650}
     .launcher-panel[hidden]{display:none}
     .offline-note{color:#aebbd0;font:13px/1.5 system-ui;max-width:720px}
     .offline-captures details{margin-top:10px}
@@ -505,6 +507,7 @@ function showLauncher() {
       <button type="button" class="tab active" data-tab="search" aria-selected="true">Search games</button>
       <button type="button" class="tab" data-tab="offline" aria-selected="false">Offline</button>
     </nav>
+    <p class="rustudio-launch"><a href="http://127.0.0.1:8088/?max_tex=4096" target="_blank" rel="noopener noreferrer">Open Rustudio Play</a> <span>Opens the local playable runtime with the mobile texture-limit fix.</span></p>
     <section class="launcher-panel" data-panel="search">
       <form role="search">
         <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
