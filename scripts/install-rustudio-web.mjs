@@ -14,6 +14,24 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEST = resolve(ROOT, "webblox", "rustudio-web");
 const URL = "https://github.com/rustudio-org/rustudio/releases/download/v0.9.0/rustudio-web.tar.gz";
 const SHA256 = "f218d520f730db0eee98132151bfcb68b54c2e43ba02d69ab59ccc1159165d74";
+async function applyBranding(root) {
+  const indexPath = join(root, "dist", "index.html");
+  let html = await readFile(indexPath, "utf8");
+  html = html.replace(/<title>[^<]*<\\/title>/i, "<title>WEBBlox Studio (made with RUSTUDIO)</title>");
+  const marker = "WEBBLOX_STUDIO_BRANDING";
+  if (!html.includes(marker)) {
+    const badge = `<!-- ${marker} -->
+<style>
+#webblox-studio-brand{position:fixed;z-index:2147483647;left:10px;top:10px;padding:7px 11px;border:1px solid #53657c;border-radius:9px;background:#111923ef;color:#f2f6ff;font:600 12px/1.2 system-ui,sans-serif;letter-spacing:.1px;pointer-events:none;box-shadow:0 2px 12px #0006}
+#webblox-studio-brand small{font-weight:400;color:#b9c8da}
+</style>
+<div id="webblox-studio-brand">WEBBlox Studio <small>(made with RUSTUDIO)</small></div>`;
+    if (/<\\/body>/i.test(html)) html = html.replace(/<\\/body>/i, badge + "\\n</body>");
+    else html += "\\n" + badge;
+  }
+  await writeFile(indexPath, html);
+}
+
 
 async function run(command, args) {
   await new Promise((resolvePromise, reject) => {
@@ -29,7 +47,8 @@ async function run(command, args) {
 try {
   await stat(join(DEST, "dist", "index.html"));
   await stat(join(DEST, "scripts", "serve-web.mjs"));
-  console.log("[webblox] Rustudio Web is already installed.");
+  await applyBranding(DEST);
+  console.log("[webblox] WEBBlox Studio (made with RUSTUDIO) is already installed.");
   process.exit(0);
 } catch {}
 
@@ -118,7 +137,8 @@ try {
   try { await rename(DEST, backup); } catch {}
   await rename(extracted, DEST);
   await rm(backup, { recursive: true, force: true });
-  console.log("[webblox] Rustudio Web v0.9.0 installed and checksum-verified.");
+  await applyBranding(DEST);
+  console.log("[webblox] WEBBlox Studio (made with RUSTUDIO) installed; Rustudio Web v0.9.0 checksum-verified.");
   console.log("[webblox] First launch may download Studio content packs; keep internet available until that completes.");
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
