@@ -128,4 +128,4 @@ replace_once(
         self.render_viewport_frames(&Default::default());'''
 )
 
-print("Applied WEBBlox native-resolution quality defaults, Workspace ViewportFrame scene synchronization, and scaled VPF targets.")
+print("Applied WEBBlox native-resolution defaults and dynamic Workspace ViewportFrame registration, scene synchronization, and scaled VPF targets.")
