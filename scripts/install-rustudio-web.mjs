@@ -12,8 +12,11 @@ import { spawn } from "node:child_process";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEST = resolve(ROOT, "webblox", "rustudio-web");
-const URL = "https://github.com/rustudio-org/rustudio/releases/download/v0.9.0/rustudio-web.tar.gz";
-const SHA256 = "f218d520f730db0eee98132151bfcb68b54c2e43ba02d69ab59ccc1159165d74";
+const RENDERER_TAG = "rustudio-renderer-fix";
+const RELEASE_BASE = `https://github.com/BMGmonke/WEBBlox/releases/download/${RENDERER_TAG}`;
+const URL = `${RELEASE_BASE}/rustudio-web.tar.gz`;
+const SUMS_URL = `${RELEASE_BASE}/SHA256SUMS`;
+const BUILD_MARKER = "webblox-rustudio-renderer-fix-v1";
 async function applyBranding(root) {
   const indexPath = join(root, "dist", "index.html");
   let html = await readFile(indexPath, "utf8");
@@ -47,9 +50,12 @@ async function run(command, args) {
 try {
   await stat(join(DEST, "dist", "index.html"));
   await stat(join(DEST, "scripts", "serve-web.mjs"));
-  await applyBranding(DEST);
-  console.log("[webblox] WEBBlox Studio (made with RUSTUDIO) is already installed.");
-  process.exit(0);
+  const installedBuild = (await readFile(join(DEST, ".webblox-renderer-build"), "utf8")).trim();
+  if (installedBuild === BUILD_MARKER) {
+    await applyBranding(DEST);
+    console.log("[webblox] WEBBlox Studio renderer fix is already installed.");
+    process.exit(0);
+  }
 } catch {}
 
 const tempRoot = await mkdtemp(join(tmpdir(), "webblox-rustudio-"));
@@ -60,10 +66,15 @@ try {
   const response = await fetch(URL, { redirect: "follow" });
   if (!response.ok || !response.body) throw new Error(`Release download failed: HTTP ${response.status}`);
   await pipeline(Readable.fromWeb(response.body), createWriteStream(archive));
+  const sumsResponse = await fetch(SUMS_URL, { redirect: "follow" });
+  if (!sumsResponse.ok) throw new Error(`WEBBlox renderer build is not published yet: SHA256SUMS HTTP ${sumsResponse.status}`);
+  const sums = await sumsResponse.text();
+  const expected = sums.match(/^([a-f0-9]{64})\\s+\\*?rustudio-web\\.tar\\.gz\\s*$/m)?.[1];
+  if (!expected) throw new Error("WEBBlox renderer release has no valid rustudio-web.tar.gz checksum.");
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(archive)) hash.update(chunk);
   const actual = hash.digest("hex");
-  if (actual !== SHA256) throw new Error(`Rustudio release checksum mismatch: ${actual}`);
+  if (actual !== expected) throw new Error(`Rustudio renderer checksum mismatch: ${actual}`);
 
   await mkdir(extracted, { recursive: true });
   await run("tar", ["--no-same-owner", "--strip-components=1", "-xzf", archive, "-C", extracted]);
@@ -131,14 +142,17 @@ try {
       'exec node scripts/serve-web.mjs\n');
   }
 
+  await writeFile(join(extracted, ".webblox-renderer-build"), BUILD_MARKER + String.fromCharCode(10));
   const backup = DEST + ".previous";
   await rm(backup, { recursive: true, force: true });
   await mkdir(resolve(DEST, ".."), { recursive: true });
   try { await rename(DEST, backup); } catch {}
   await rename(extracted, DEST);
+  // Keep downloaded Roblox Studio content; it is excluded from the runtime archive.
+  try { await rename(join(backup, "studio-packs"), join(DEST, "studio-packs")); } catch {}
   await rm(backup, { recursive: true, force: true });
   await applyBranding(DEST);
-  console.log("[webblox] WEBBlox Studio (made with RUSTUDIO) installed; Rustudio Web v0.9.0 checksum-verified.");
+  console.log("[webblox] WEBBlox Studio renderer fix installed; patched Rustudio Web checksum-verified.");
   console.log("[webblox] First launch may download Studio content packs; keep internet available until that completes.");
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
