@@ -748,21 +748,24 @@ function installRuntimeEnhancements() {
     button.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
   });
   const canvas = document.getElementById("canvas");
-  // Bound mobile GPU fill-rate and memory bandwidth: native phone DPR can
-  // exceed 2.5x, multiplying the WebClient drawing-buffer cost. Keep desktop
-  // crisp, use a balanced 1.5x mobile buffer, and allow ?quality=full to opt out.
-  const nativeDpr = window.devicePixelRatio || 1;
-  const mobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const fullResolution = new URLSearchParams(location.search).get("quality") === "full";
-  const renderDpr = fullResolution ? nativeDpr : Math.min(nativeDpr, mobileDevice ? 1.5 : 2);
+  // Preserve the display's full native pixel density. Performance work must
+  // happen in scheduling, caching and runtime behavior, never by shrinking
+  // the drawing buffer or silently reducing the user's resolution.
+  const renderDpr = Math.max(1, window.devicePixelRatio || 1);
+  let lastWidth = 0;
+  let lastHeight = 0;
   const resizeCanvas = () => {
     const rect = canvas.getBoundingClientRect();
     const width = Math.max(1, Math.round(rect.width * renderDpr));
     const height = Math.max(1, Math.round(rect.height * renderDpr));
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
   };
-  new ResizeObserver(resizeCanvas).observe(canvas);
+  const canvasObserver = new ResizeObserver(resizeCanvas);
+  canvasObserver.observe(canvas);
   window.addEventListener("resize", resizeCanvas, { passive: true });
   window.visualViewport?.addEventListener("resize", resizeCanvas, { passive: true });
   resizeCanvas();
