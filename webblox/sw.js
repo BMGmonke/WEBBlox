@@ -89,7 +89,13 @@ async function crossOrigin(request, clientId) {
       body,
     });
     if (request.method === "GET" && result.status === 200 && activeCapture) {
-      await cacheGameAsset(request.url, new Response(result.body.slice(0), { status: 200, headers: result.headers }), activeCapture);
+      // Asset capture is optional background work. Never hold up the game's
+      // own asset response while duplicating and writing the captured bytes.
+      void cacheGameAsset(
+        request.url,
+        new Response(result.body.slice(0), { status: 200, headers: result.headers }),
+        activeCapture,
+      ).catch(error => console.warn("[blox] background capture failed:", error));
     }
     return reply(result.status, result.statusText, result.headers, result.body);
   } catch (error) {
