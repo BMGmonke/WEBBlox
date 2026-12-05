@@ -175,9 +175,6 @@ async function proxyStudio(req: import("node:http").IncomingMessage, url: URL) {
     if (!/<base\s/i.test(html)) {
       html = html.replace(/<head([^>]*)>/i, '<head$1><base href="/studio/">');
     }
-    const embed = '<style>#webblox-play-toggle{position:fixed;z-index:2147483000;right:18px;top:14px;padding:10px 16px;border:1px solid #568bd0;border-radius:10px;background:#244d7c;color:#fff;font:600 13px system-ui;cursor:pointer}#webblox-play-panel{position:fixed;z-index:2147482999;inset:54px 12px 12px;background:#10131a;border:1px solid #53647a;border-radius:12px;overflow:hidden;display:none}#webblox-play-panel.open{display:block}#webblox-play-frame{width:100%;height:100%;border:0}</style><button id="webblox-play-toggle" type="button">▶ WEBBlox Play</button><section id="webblox-play-panel"><iframe id="webblox-play-frame" title="WEBBlox Play" allow="fullscreen; gamepad; autoplay" allowfullscreen></iframe></section><script>(()=>{const b=document.getElementById("webblox-play-toggle"),p=document.getElementById("webblox-play-panel"),f=document.getElementById("webblox-play-frame");let loaded=false;b.addEventListener("click",()=>{const open=!p.classList.contains("open");p.classList.toggle("open",open);b.textContent=open?"✕ Close WEBBlox":"▶ WEBBlox Play";if(open&&!loaded){f.src="/?embedded=1";loaded=true;}});})();</script>';
-    if (html.includes("</body>")) html = html.replace("</body>", embed + "</body>");
-    else html += embed;
     body = html;
     outHeaders.delete("content-length");
   }
