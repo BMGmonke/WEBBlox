@@ -21,13 +21,13 @@ replace_once(
     (key == "quality" && weak_gpu()).then_some("automatic")
 }''',
     '''fn choice_default(key: &str) -> Option<&'static str> {
-    // Mobile browsers need a lower pixel budget: a 50% 3D target renders
-    // one quarter as many pixels, while egui's Studio controls stay native-res.
+    // Keep the 3D target at native device resolution by default. The
+    // previous 50% default made Studio and every ViewportFrame visibly blurry.
     // Keep this as a default only; explicit user settings still take priority.
     if cfg!(target_arch = "wasm32") && mobile_ui() {
         return match key {
             "quality" => Some("automatic"),
-            "resolution" => Some("50"),
+            "resolution" => Some("100"),
             _ => None,
         };
     }
