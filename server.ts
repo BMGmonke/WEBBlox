@@ -172,7 +172,7 @@ async function proxyStudio(req: import("node:http").IncomingMessage, url: URL) {
   let body: BodyInit | null = upstream.body;
   if (type.includes("text/html")) {
     let html = await upstream.text();
-    if (!/<base\\s/i.test(html)) {
+    if (!/<base\s/i.test(html)) {
       html = html.replace(/<head([^>]*)>/i, '<head$1><base href="/studio/">');
     }
     body = html;
@@ -432,8 +432,8 @@ const server = createServer(async (req, res) => {
       const dir = resolve(ROOT, "webblox", "offline-captures", placeId, captureId);
       await mkdir(join(dir, "assets"), { recursive: true });
       await Bun.write(join(dir, "README.txt"),
-        "WEBBlox asset capture\\nPlace ID: " + placeId + "\\n" +
-        "Observed asset responses only. This is NOT an .rbxl place file or playable offline map.\\n");
+        "WEBBlox asset capture\nPlace ID: " + placeId + "\n" +
+        "Observed asset responses only. This is NOT an .rbxl place file or playable offline map.\n");
       await Bun.write(join(dir, "capture.json"), JSON.stringify({
         placeId, captureId, startedAt: new Date().toISOString(),
         note: "Observed asset responses only; no place hierarchy or server runtime."
@@ -519,7 +519,7 @@ server.on("upgrade", (req, socket, head) => {
     const headers = Object.entries(req.headers)
       .filter(([name]) => name.toLowerCase() !== "host")
       .map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(", ") : value}`);
-    upstream.write(requestLine + "\\r\\n" + headers.join("\\r\\n") + "\\r\\n\\r\\n");
+    upstream.write(requestLine + "\r\n" + headers.join("\r\n") + "\r\n\r\n");
     if (head.length) upstream.write(head);
     socket.pipe(upstream).pipe(socket);
   });
